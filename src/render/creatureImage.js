@@ -26,26 +26,76 @@ function hexToRgb(hex) {
   return [(value >> 16) & 255, (value >> 8) & 255, value & 255]
 }
 
+function rgbToHsl([r, g, b]) {
+  r /= 255
+  g /= 255
+  b /= 255
+  const max = Math.max(r, g, b)
+  const min = Math.min(r, g, b)
+  const l = (max + min) / 2
+  if (max === min) return [0, 0, l]
+  const d = max - min
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min)
+  let h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4
+  return [h / 6, s, l]
+}
+
+function hslToRgb(h, s, l) {
+  if (s === 0) return [l * 255, l * 255, l * 255]
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s
+  const p = 2 * l - q
+  const channel = (t) => {
+    if (t < 0) t += 1
+    if (t > 1) t -= 1
+    if (t < 1 / 6) return p + (q - p) * 6 * t
+    if (t < 1 / 2) return q
+    if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6
+    return p
+  }
+  return [channel(h + 1 / 3) * 255, channel(h) * 255, channel(h - 1 / 3) * 255]
+}
+
 // Devuelve un canvas con la imagen teñida del color indicado (o la original si no hay color).
-function tinted(image, width, height, hex) {
+// La luz media de la imagen pasa a ser la del color elegido; las sombras y los brillos
+// se reparten por encima y por debajo, así un color claro (crema) no se quema a blanco
+// y uno oscuro no se vuelve negro.
+function tinted(image, width, height, hex, crop = null) {
   const canvas = document.createElement('canvas')
   canvas.width = Math.max(1, Math.round(width))
   canvas.height = Math.max(1, Math.round(height))
   const ctx = canvas.getContext('2d')
-  ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
+  if (crop) {
+    const [sx, sy, sw, sh] = crop
+    ctx.drawImage(image, sx * image.width, sy * image.height, sw * image.width, sh * image.height, 0, 0, canvas.width, canvas.height)
+  } else {
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
+  }
   if (!hex) return canvas
-  const [r, g, b] = hexToRgb(hex)
+  const [hue, sat, target] = rgbToHsl(hexToRgb(hex))
+  // Intensidad del color, que se mantiene igual en luces y sombras.
+  const chroma = (1 - Math.abs(2 * target - 1)) * sat
   const data = ctx.getImageData(0, 0, canvas.width, canvas.height)
   const px = data.data
+  const lum = (i) => (px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11) / 255
+  let sum = 0
+  let count = 0
+  for (let i = 0; i < px.length; i += 4) {
+    if (px[i + 3] < 128) continue
+    sum += lum(i)
+    count++
+  }
+  const mean = Math.min(0.97, Math.max(0.03, count ? sum / count : 0.5))
+  // Los colores muy claros se bajan un poco para que se vea el volumen.
+  const goal = Math.min(target, 0.82)
   for (let i = 0; i < px.length; i += 4) {
     if (px[i + 3] === 0) continue
-    // Luminosidad de la imagen (0 a 1), un poco realzada para que no se oscurezca.
-    const l = Math.min(1.25, ((px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11) / 255) * 1.35)
-    // Brillos: por encima de 1 se acerca al blanco.
-    const highlight = Math.max(0, l - 1) * 3
-    px[i] = Math.min(255, r * l + (255 - r) * highlight)
-    px[i + 1] = Math.min(255, g * l + (255 - g) * highlight)
-    px[i + 2] = Math.min(255, b * l + (255 - b) * highlight)
+    const l = lum(i)
+    const light = l >= mean ? goal + ((l - mean) / (1 - mean)) * (1 - goal) * 0.85 : goal * (l / mean)
+    const s = Math.min(1, chroma / Math.max(0.001, 1 - Math.abs(2 * light - 1)))
+    const [r, g, b] = hslToRgb(hue, s, light)
+    px[i] = r
+    px[i + 1] = g
+    px[i + 2] = b
   }
   ctx.putImageData(data, 0, 0)
   return canvas
@@ -82,6 +132,8 @@ export async function drawCreature(canvas, creature, size) {
     if (image) extras.push({ slot, option, image })
   }
 
+  const extraColor = creature.colors.second ?? creature.colors.main
+
   const drawExtra = ({ slot, option, image }) => {
     // Un cuerpo puede ajustar el anclaje para un extra concreto (overrides).
     const base = body.anchors[slot.anchor]
@@ -94,9 +146,33 @@ export async function drawCreature(canvas, creature, size) {
     ctx.translate(bx + anchor.x * bw, by + anchor.y * bh)
     ctx.rotate(((anchor.rotate ?? 0) * Math.PI) / 180)
     ctx.scale(anchor.squash ?? 1, 1)
-    ctx.drawImage(tinted(image, w, h, creature.colors.second ?? creature.colors.main), -w / 2, -h / 2)
+    ctx.drawImage(tinted(image, w, h, extraColor), -w / 2, -h / 2)
     ctx.restore()
   }
+
+  // Alas plegadas (cuerpos vistos de lado): se usa la mitad derecha de la imagen, girada
+  // desde la articulación para que quede tumbada sobre la espalda hacia atrás.
+  // far = el ala del otro lado (detrás del cuerpo, más oscura); si no, el ala cercana (delante).
+  const drawFoldedWing = ({ slot, option, image }, far) => {
+    const base = body.anchors[slot.anchor]
+    const anchor = { ...base, ...(base.overrides?.[option.id] ?? {}) }
+    const fold = anchor.fold
+    const joint = option.joint ?? 0.5
+    // foldFrom: dónde empieza el ala derecha en la imagen (para no incluir el centro).
+    const from = option.foldFrom ?? 0.5
+    const w = bw * option.size * (1 - from) * fold.length
+    const h = (image.height / image.width) * bw * option.size * fold.thickness
+    const wing = tinted(image, w, h, extraColor, [from, 0, 1 - from, 1])
+    ctx.save()
+    ctx.translate(bx + (anchor.x + (far ? fold.farX : 0)) * bw, by + (anchor.y + (far ? fold.farY : 0)) * bh)
+    ctx.rotate((((far ? fold.farRotate : 0) + fold.rotate) * Math.PI) / 180)
+    if (far) ctx.filter = 'brightness(0.72)'
+    ctx.drawImage(wing, 0, -joint * h)
+    ctx.restore()
+  }
+
+  const backExtras = extras.filter((e) => e.slot.layer === 'back')
+  const isFolded = (e) => body.anchors[e.slot.anchor]?.fold
 
   // Sombra en el suelo.
   ctx.fillStyle = 'rgba(0, 0, 0, 0.25)'
@@ -104,8 +180,9 @@ export async function drawCreature(canvas, creature, size) {
   ctx.ellipse(size / 2, size * 0.95, bw * 0.4, size * 0.025, 0, 0, Math.PI * 2)
   ctx.fill()
 
-  extras.filter((e) => e.slot.layer === 'back').forEach(drawExtra)
+  backExtras.forEach((e) => (isFolded(e) ? drawFoldedWing(e, true) : drawExtra(e)))
   ctx.drawImage(tinted(bodyImage, bw, bh, creature.colors.main), bx, by)
+  backExtras.filter(isFolded).forEach((e) => drawFoldedWing(e, false))
   extras.filter((e) => e.slot.layer === 'front').forEach(drawExtra)
   return canvas
 }

@@ -20,14 +20,13 @@ export const BODY_OPTIONS = [
     anchors: {
       head: { x: 0.18, y: 0.08 },
       tail: { x: 0.9, y: 0.5 },
+      // Visto de lado: alas plegadas sobre la espalda, las dos visibles.
+      // length/thickness: tamaño del ala plegada; rotate: grados (negativo = hacia arriba);
+      // farX/farY/farRotate: desplazamiento del ala del otro lado.
       wings: {
-        x: 0.6,
-        y: 0.27,
-        squash: 0.5,
-        rotate: -10,
-        scale: 1.3,
-        // El centro de las alas de insecto tiene que quedar oculto tras la espalda.
-        overrides: { insect: { x: 0.62, y: 0.4 } },
+        x: 0.46,
+        y: 0.36,
+        fold: { length: 0.95, thickness: 0.6, rotate: 4, farX: 0.03, farY: -0.06, farRotate: -8 },
       },
     },
   },
@@ -89,8 +88,8 @@ export const EXTRA_SLOTS = [
     layer: 'back',
     options: [
       { id: 'feathers', label: 'De plumas', src: '/creatures/extras/wings-feathers.png', size: 1.5 },
-      { id: 'membrane', label: 'Membrana', src: '/creatures/extras/wings-membrane.png', size: 1.6 },
-      { id: 'insect', label: 'De insecto', src: '/creatures/extras/wings-insect.png', size: 1.4 },
+      { id: 'membrane', label: 'Membrana', src: '/creatures/extras/wings-membrane.png', size: 1.6, joint: 0.6 },
+      { id: 'insect', label: 'De insecto', src: '/creatures/extras/wings-insect.png', size: 1.4, foldFrom: 0.535 },
     ],
   },
 ]
