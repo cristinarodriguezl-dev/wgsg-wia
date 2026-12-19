@@ -124,12 +124,39 @@ function tinted(image, width, height, hex, crop = null) {
   return canvas
 }
 
+// Color medio de una imagen (solo píxeles opacos), en formato #rrggbb. Se calcula una vez.
+const averageCache = new Map()
+function averageColor(image) {
+  if (!averageCache.has(image.src)) {
+    const canvas = document.createElement('canvas')
+    canvas.width = 48
+    canvas.height = 48
+    const ctx = canvas.getContext('2d')
+    ctx.drawImage(image, 0, 0, 48, 48)
+    const px = ctx.getImageData(0, 0, 48, 48).data
+    const sum = [0, 0, 0]
+    let count = 0
+    for (let i = 0; i < px.length; i += 4) {
+      if (px[i + 3] < 200) continue
+      sum[0] += px[i]
+      sum[1] += px[i + 1]
+      sum[2] += px[i + 2]
+      count++
+    }
+    const hex = sum.map((v) => Math.round(v / Math.max(1, count)).toString(16).padStart(2, '0')).join('')
+    averageCache.set(image.src, '#' + hex)
+  }
+  return averageCache.get(image.src)
+}
+
 export function findBody(id) {
   return BODY_OPTIONS.find((b) => b.id === id) ?? BODY_OPTIONS[0]
 }
 
 // Pinta la criatura centrada en un canvas cuadrado de "size" píxeles, apoyada abajo.
 export async function drawCreature(canvas, creature, size) {
+  // Los animales tienen su propia imagen completa (sin extras ni tinte).
+  if (creature.image) return drawWholeImage(canvas, await loadImage(creature.image), size)
   const body = findBody(creature.parts.body)
   const bodyImage = await loadImage(body.src)
   canvas.width = size
@@ -168,8 +195,12 @@ export async function drawCreature(canvas, creature, size) {
     ctx.save()
     ctx.translate(bx + anchor.x * bw, by + anchor.y * bh)
     ctx.rotate(((anchor.rotate ?? 0) * Math.PI) / 180)
-    ctx.scale(anchor.squash ?? 1, 1)
-    ctx.drawImage(tinted(image, w, h, extraColor), -w / 2, -h / 2)
+    // flip: dar la vuelta en horizontal (p. ej. una cola que sale hacia la izquierda).
+    ctx.scale((anchor.squash ?? 1) * (anchor.flip ? -1 : 1), 1)
+    // pivot: qué punto del extra va en el anclaje (la base de un cuerno, el arranque de una cola...).
+    const pivot = option.pivot ?? slot.pivot ?? { x: 0.5, y: 0.5 }
+    const color = extraColor ?? (slot.matchBody ? (creature.colors.main ?? averageColor(bodyImage)) : null)
+    ctx.drawImage(tinted(image, w, h, color), -w * pivot.x, -h * pivot.y)
     ctx.restore()
   }
 
@@ -212,6 +243,23 @@ export async function drawCreature(canvas, creature, size) {
   })
   ctx.drawImage(tinted(bodyImage, bw, bh, creature.colors.main), bx, by)
   extras.filter((e) => e.slot.layer === 'front').forEach(drawExtra)
+  return canvas
+}
+
+function drawWholeImage(canvas, image, size) {
+  canvas.width = size
+  canvas.height = size
+  const ctx = canvas.getContext('2d')
+  ctx.clearRect(0, 0, size, size)
+  if (!image) return canvas
+  const scale = Math.min((size * 0.8) / image.width, (size * 0.85) / image.height)
+  const w = image.width * scale
+  const h = image.height * scale
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.25)'
+  ctx.beginPath()
+  ctx.ellipse(size / 2, size * 0.95, w * 0.35, size * 0.025, 0, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.drawImage(image, (size - w) / 2, size * 0.95 - h, w, h)
   return canvas
 }
 

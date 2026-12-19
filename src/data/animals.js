@@ -1,10 +1,10 @@
 // Animales predefinidos del ecosistema (no inteligentes).
-// De momento usan las imágenes de cuerpo del editor teñidas; cuando haya imágenes
-// propias de cada animal, basta con cambiar "parts.body" por su imagen.
+// Cada uno tiene su propia imagen (image); parts y colors quedan por si falta la imagen.
 
 export const PREDEFINED_ANIMALS = [
   {
     id: 'moss-deer',
+    image: '/creatures/animals/moss-deer.png',
     name: 'Ciervo de musgo',
     role: 'Presa',
     // Color de los puntitos de su zona en el mapa.
@@ -16,6 +16,7 @@ export const PREDEFINED_ANIMALS = [
   },
   {
     id: 'stalker',
+    image: '/creatures/animals/stalker.png',
     name: 'Acechador',
     role: 'Depredador',
     zoneColor: '#e0553d',
@@ -26,6 +27,7 @@ export const PREDEFINED_ANIMALS = [
   },
   {
     id: 'lantern',
+    image: '/creatures/animals/lantern.png',
     name: 'Farolillo',
     role: 'Animal de compañía',
     zoneColor: '#6fd6e8',

@@ -11,7 +11,7 @@ export const BODY_OPTIONS = [
     id: 'biped',
     label: 'Bípedo',
     src: '/creatures/bodies/biped.png',
-    anchors: { head: { x: 0.5, y: 0.03 }, tail: { x: 0.55, y: 0.5 }, wings: { x: 0.5, y: 0.5 } },
+    anchors: { head: { x: 0.5, y: 0.03 }, tail: { x: 0.16, y: 0.74, flip: true, rotate: 10 }, wings: { x: 0.5, y: 0.5 } },
   },
   {
     id: 'quadruped',
@@ -19,7 +19,7 @@ export const BODY_OPTIONS = [
     src: '/creatures/bodies/quadruped.png',
     anchors: {
       head: { x: 0.18, y: 0.08 },
-      tail: { x: 0.9, y: 0.5 },
+      tail: { x: 0.86, y: 0.42 },
       // Visto de lado: alas plegadas sobre la espalda, las dos visibles.
       // length/thickness: tamaño del ala plegada; rotate: grados (negativo = hacia arriba);
       // farX/farY/farRotate: desplazamiento del ala del otro lado.
@@ -34,25 +34,25 @@ export const BODY_OPTIONS = [
     id: 'serpentine',
     label: 'Serpentino',
     src: '/creatures/bodies/serpentine.png',
-    anchors: { head: { x: 0.18, y: 0.05 }, tail: { x: 0.95, y: 0.55 }, wings: { x: 0.52, y: 0.42 } },
+    anchors: { head: { x: 0.34, y: 0.04 }, tail: { x: 0.08, y: 0.7, flip: true, rotate: 55 }, wings: { x: 0.52, y: 0.42 } },
   },
   {
     id: 'radial',
     label: 'Radial',
     src: '/creatures/bodies/radial.png',
-    anchors: { head: { x: 0.5, y: 0.03 }, tail: { x: 0.9, y: 0.4 }, wings: { x: 0.5, y: 0.35 } },
+    anchors: { head: { x: 0.5, y: 0.03 }, tail: { x: 0.76, y: 0.5 }, wings: { x: 0.5, y: 0.35 } },
   },
   {
     id: 'ethereal',
     label: 'Etéreo',
     src: '/creatures/bodies/ethereal.png',
-    anchors: { head: { x: 0.45, y: 0.05 }, tail: { x: 0.8, y: 0.75 }, wings: { x: 0.5, y: 0.3 } },
+    anchors: { head: { x: 0.45, y: 0.05 }, tail: { x: 0.72, y: 0.5 }, wings: { x: 0.5, y: 0.3 } },
   },
   {
     id: 'amorphous',
     label: 'Amorfo',
     src: '/creatures/bodies/amorphous.png',
-    anchors: { head: { x: 0.35, y: 0.08 }, tail: { x: 0.95, y: 0.8 }, wings: { x: 0.5, y: 0.4 } },
+    anchors: { head: { x: 0.4, y: 0.06 }, tail: { x: 0.86, y: 0.76 }, wings: { x: 0.5, y: 0.4 } },
   },
 ]
 
@@ -63,10 +63,12 @@ export const EXTRA_SLOTS = [
     label: 'Cabeza',
     anchor: 'head',
     layer: 'front',
+    pivot: { x: 0.5, y: 0.9 },
     options: [
       { id: 'horns', label: 'Cuernos', src: '/creatures/extras/horns.png', size: 0.45 },
       { id: 'antennae', label: 'Antenas', src: '/creatures/extras/antennae.png', size: 0.4 },
       { id: 'crest', label: 'Cresta', src: '/creatures/extras/crest.png', size: 0.35 },
+      // Orejas pendientes de una imagen nueva (la primera no convenció).
       { id: 'ears', label: 'Orejas', src: '/creatures/extras/ears.png', size: 0.45 },
     ],
   },
@@ -75,9 +77,12 @@ export const EXTRA_SLOTS = [
     label: 'Cola',
     anchor: 'tail',
     layer: 'back',
+    pivot: { x: 0.06, y: 0.5 },
+    // Sin color de extras elegido, la cola toma el color medio del cuerpo.
+    matchBody: true,
     options: [
-      { id: 'short', label: 'Corta', src: '/creatures/extras/tail-short.png', size: 0.3 },
-      { id: 'long', label: 'Larga', src: '/creatures/extras/tail-long.png', size: 0.55 },
+      { id: 'short', label: 'Corta', src: '/creatures/extras/tail-short.png', size: 0.4 },
+      { id: 'long', label: 'Larga', src: '/creatures/extras/tail-long.png', size: 0.46 },
       { id: 'fin', label: 'De pez', src: '/creatures/extras/tail-fin.png', size: 0.45 },
     ],
   },
