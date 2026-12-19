@@ -26,39 +26,38 @@ function hexToRgb(hex) {
   return [(value >> 16) & 255, (value >> 8) & 255, value & 255]
 }
 
-function rgbToHsl([r, g, b]) {
-  r /= 255
-  g /= 255
-  b /= 255
-  const max = Math.max(r, g, b)
-  const min = Math.min(r, g, b)
-  const l = (max + min) / 2
-  if (max === min) return [0, 0, l]
-  const d = max - min
-  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min)
-  let h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4
-  return [h / 6, s, l]
+// Conversión entre RGB y Lab (espacio de color "perceptual": L = luz, a y b = color).
+const toLinear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+const toSrgb = (c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055)
+const labF = (t) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116)
+const labFInv = (t) => (t > 0.206893 ? t * t * t : (t - 16 / 116) / 7.787)
+
+function rgbToLab(r, g, b) {
+  const R = toLinear(r / 255)
+  const G = toLinear(g / 255)
+  const B = toLinear(b / 255)
+  const x = labF((R * 0.4124 + G * 0.3576 + B * 0.1805) / 0.95047)
+  const y = labF(R * 0.2126 + G * 0.7152 + B * 0.0722)
+  const z = labF((R * 0.0193 + G * 0.1192 + B * 0.9505) / 1.08883)
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)]
 }
 
-function hslToRgb(h, s, l) {
-  if (s === 0) return [l * 255, l * 255, l * 255]
-  const q = l < 0.5 ? l * (1 + s) : l + s - l * s
-  const p = 2 * l - q
-  const channel = (t) => {
-    if (t < 0) t += 1
-    if (t > 1) t -= 1
-    if (t < 1 / 6) return p + (q - p) * 6 * t
-    if (t < 1 / 2) return q
-    if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6
-    return p
-  }
-  return [channel(h + 1 / 3) * 255, channel(h) * 255, channel(h - 1 / 3) * 255]
+function labToRgb(L, A, Bv) {
+  const y = (L + 16) / 116
+  const x = labFInv(A / 500 + y) * 0.95047
+  const Y = labFInv(y)
+  const z = labFInv(y - Bv / 200) * 1.08883
+  const r = x * 3.2406 - Y * 1.5372 - z * 0.4986
+  const g = -x * 0.9689 + Y * 1.8758 + z * 0.0415
+  const b = x * 0.0557 - Y * 0.204 + z * 1.057
+  const out = (c) => Math.max(0, Math.min(255, toSrgb(Math.max(0, c)) * 255))
+  return [out(r), out(g), out(b)]
 }
 
 // Devuelve un canvas con la imagen teñida del color indicado (o la original si no hay color).
-// La luz media de la imagen pasa a ser la del color elegido; las sombras y los brillos
-// se reparten por encima y por debajo, así un color claro (crema) no se quema a blanco
-// y uno oscuro no se vuelve negro.
+// Se "traslada" el color medio de la imagen al elegido, conservando lo demás: sombras,
+// brillos, degradados, mofletes... Las sombras se oscurecen y se vuelven algo más intensas,
+// y lo muy oscuro (pupilas) conserva su color original.
 function tinted(image, width, height, hex, crop = null) {
   const canvas = document.createElement('canvas')
   canvas.width = Math.max(1, Math.round(width))
@@ -71,28 +70,52 @@ function tinted(image, width, height, hex, crop = null) {
     ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
   }
   if (!hex) return canvas
-  const [hue, sat, target] = rgbToHsl(hexToRgb(hex))
-  // Intensidad del color, que se mantiene igual en luces y sombras.
-  const chroma = (1 - Math.abs(2 * target - 1)) * sat
+  const [tr, tg, tb] = hexToRgb(hex)
+  const [targetL, targetA, targetB] = rgbToLab(tr, tg, tb)
   const data = ctx.getImageData(0, 0, canvas.width, canvas.height)
   const px = data.data
-  const lum = (i) => (px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11) / 255
-  let sum = 0
+  const lab = new Float32Array((px.length / 4) * 3)
+  let sumL = 0
+  let sumA = 0
+  let sumB = 0
   let count = 0
-  for (let i = 0; i < px.length; i += 4) {
+  for (let i = 0, j = 0; i < px.length; i += 4, j += 3) {
+    if (px[i + 3] === 0) continue
+    const [L, A, B] = rgbToLab(px[i], px[i + 1], px[i + 2])
+    lab[j] = L
+    lab[j + 1] = A
+    lab[j + 2] = B
     if (px[i + 3] < 128) continue
-    sum += lum(i)
+    sumL += L
+    sumA += A
+    sumB += B
     count++
   }
-  const mean = Math.min(0.97, Math.max(0.03, count ? sum / count : 0.5))
+  if (!count) return canvas
+  const meanL = sumL / count
+  const meanA = sumA / count
+  const meanB = sumB / count
   // Los colores muy claros se bajan un poco para que se vea el volumen.
-  const goal = Math.min(target, 0.82)
-  for (let i = 0; i < px.length; i += 4) {
+  const goalL = Math.min(targetL, 80)
+  for (let i = 0, j = 0; i < px.length; i += 4, j += 3) {
     if (px[i + 3] === 0) continue
-    const l = lum(i)
-    const light = l >= mean ? goal + ((l - mean) / (1 - mean)) * (1 - goal) * 0.85 : goal * (l / mean)
-    const s = Math.min(1, chroma / Math.max(0.001, 1 - Math.abs(2 * light - 1)))
-    const [r, g, b] = hslToRgb(hue, s, light)
+    const L = lab[j]
+    const diff = L - meanL
+    // Más contraste en las sombras que en los brillos.
+    const newL = Math.max(2, Math.min(99, goalL + diff * (diff < 0 ? 1.25 : 1.05)))
+    // En sombra el color se intensifica y se enfría un poco; en luz se calienta.
+    const shade = Math.max(-1, Math.min(1, -diff / 40))
+    const chroma = 1 + shade * 0.35
+    const newA = (targetA + (lab[j + 1] - meanA) * 0.8) * chroma
+    const newB = (targetB + (lab[j + 2] - meanB) * 0.8) * chroma - shade * 6
+    let [r, g, b] = labToRgb(newL, newA, newB)
+    // Pupilas y contornos muy oscuros: se quedan como en la imagen original.
+    const keep = Math.max(0, Math.min(1, (28 - L) / 14))
+    if (keep > 0) {
+      r = r * (1 - keep) + px[i] * keep
+      g = g * (1 - keep) + px[i + 1] * keep
+      b = b * (1 - keep) + px[i + 2] * keep
+    }
     px[i] = r
     px[i + 1] = g
     px[i + 2] = b
