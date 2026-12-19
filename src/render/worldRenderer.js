@@ -62,7 +62,7 @@ export async function createWorldRenderer(parentElement, { planet, species, anim
 
   // Tu especie: una sola criatura pequeña donde vive.
   const home = points[0]
-  const speciesCanvas = await drawCreature(document.createElement('canvas'), species, SPECIES_SIZE * 2)
+  const speciesCanvas = drawCreature(document.createElement('canvas'), species, SPECIES_SIZE * 2)
   const speciesSprite = new Sprite(Texture.from(speciesCanvas))
   speciesSprite.anchor.set(0.5, 0.92)
   speciesSprite.width = SPECIES_SIZE

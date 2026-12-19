@@ -1,4 +1,4 @@
-// Opciones del editor de criatura. El dibujo de cada pieza está en render/creatureShapes.js.
+// Opciones del editor de criatura. El dibujo de cada pieza está en render/creatureModel.js.
 // Las partes con required: true no se pueden quitar.
 
 export const PART_SLOTS = [
