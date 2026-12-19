@@ -108,11 +108,11 @@ export function buildLayout(tiles, settlement) {
       }
     }
   }
-  // Chozas: una casilla libre con otra libre delante (para la puerta), dejando calles.
+  // Casas: una casilla libre con otra libre delante de la puerta (que mira hacia abajo a la izquierda), dejando calles.
   for (const [i, j] of ring) {
     if (huts.length >= hutCount) break
     if ((i + j) % 2 !== 0 || (i % 3 === 0 && j % 3 === 0)) continue
-    if (free(i, j) && free(i + 1, j + 1)) {
+    if (free(i, j) && free(i, j + 1)) {
       huts.push({ i, j })
       used.add(key(i, j))
     }
@@ -186,12 +186,16 @@ export function drawSettlementScene(canvas, tiles, layout, settlement, planet) {
   const isPlaza = (t) => Math.abs(t.i - layout.center.i) <= 1 && Math.abs(t.j - layout.center.j) <= 1
   const fieldCells = new Set()
   for (const f of layout.fields) for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) fieldCells.add((f.i + a) * 1000 + f.j + b)
-  const hutDoors = new Set(layout.huts.map((h) => (h.i + 1) * 1000 + h.j + 1))
+  const hutDoors = new Set(layout.huts.map((h) => h.i * 1000 + h.j + 1))
+
+  // Cerca de las casas no hay árboles (se han talado), para que no tapen a los habitantes.
+  const villageRadius = layout.huts.reduce((m, h) => Math.max(m, Math.abs(h.i - layout.center.i), Math.abs(h.j - layout.center.j)), 2) + 3
+  const nearVillage = (t) => Math.max(Math.abs(t.i - layout.center.i), Math.abs(t.j - layout.center.j)) <= villageRadius
 
   // 1) Suelo: casillas con un poco de variación de color, ligeramente más grandes para que no se vean juntas.
   for (const t of tiles) {
     const { x, y } = tileToScreen(t.i, t.j)
-    let color = groundColor(t)
+    let color = groundColor(t.type === 'forest' && nearVillage(t) ? { ...t, type: 'grass' } : t)
     const k = t.type === 'water' ? 1 : 0.86 + t.shade * 0.12 + t.patch * 0.1
     if (t.type === 'water') {
       // Más oscura cuanto más lejos de la orilla.
@@ -254,6 +258,22 @@ export function drawSettlementScene(canvas, tiles, layout, settlement, planet) {
     }
   }
 
+  // Detalles del suelo: charcos, calvas de tierra, piedrecitas, matas y flores.
+  for (const t of tiles) {
+    if (t.type === 'water' || t.type === 'ice') continue
+    const k = t.i * 1000 + t.j
+    if (fieldCells.has(k) || isPlaza(t)) continue
+    const { x, y } = tileToScreen(t.i, t.j)
+    const ox = () => x + (random() - 0.5) * TILE_W * 0.6
+    const oy = () => y + (random() - 0.5) * TILE_H * 0.5
+    const grassy = t.type === 'grass' || t.type === 'forest'
+    if (grassy && random() < 0.012 + t.fertility * 0.012) drawPuddle(ctx, ox(), oy(), 5 + random() * 8, random)
+    if (grassy && random() < 0.04) drawDirtPatch(ctx, ox(), oy(), 4 + random() * 6)
+    if (random() < (t.type === 'sand' || t.type === 'rock' ? 0.5 : 0.12)) drawPebbles(ctx, ox(), oy(), random)
+    if (grassy && random() < 0.35) drawTuft(ctx, ox(), oy(), random, t.fertility)
+    if (grassy && random() < 0.05 + t.fertility * 0.05) drawFlowers(ctx, ox(), oy(), random)
+  }
+
   // 3) Surcos de los campos.
   ctx.strokeStyle = 'rgba(70, 50, 28, 0.55)'
   ctx.lineWidth = 1
@@ -278,102 +298,402 @@ export function drawSettlementScene(canvas, tiles, layout, settlement, planet) {
   const objects = []
   for (const t of tiles) {
     const cleared = layout.used.has(t.i * 1000 + t.j) || hutDoors.has(t.i * 1000 + t.j)
-    if (t.type === 'forest' && !cleared) objects.push({ depth: t.i + t.j, draw: () => drawTree(ctx, t, random, 2) })
-    else if (t.type === 'grass' && !cleared && random() < 0.03 + t.fertility * 0.04) objects.push({ depth: t.i + t.j, draw: () => drawTree(ctx, t, random, 1) })
+    if (t.type === 'forest' && !cleared && !nearVillage(t)) objects.push({ depth: t.i + t.j, draw: () => drawTree(ctx, t, random, 2) })
+    else if (t.type === 'grass' && !cleared && !nearVillage(t) && random() < 0.03 + t.fertility * 0.04) objects.push({ depth: t.i + t.j, draw: () => drawTree(ctx, t, random, 1) })
     else if (t.type === 'rock' && random() < 0.25) objects.push({ depth: t.i + t.j, draw: () => drawRock(ctx, t, random) })
+    else if (t.type !== 'water' && t.type !== 'ice' && !cleared && !nearVillage(t) && random() < 0.012) objects.push({ depth: t.i + t.j, draw: () => drawRock(ctx, t, random) })
+    else if (t.type === 'grass' && !cleared && random() < 0.03 + t.fertility * 0.03) objects.push({ depth: t.i + t.j, draw: () => drawShrub(ctx, t, random) })
   }
-  for (const h of layout.huts) objects.push({ depth: h.i + h.j + 0.5, draw: () => drawHut(ctx, h) })
   objects.push({ depth: layout.center.i + layout.center.j, draw: () => drawCampfire(ctx, layout.center) })
   objects.sort((a, b) => a.depth - b.depth).forEach((o) => o.draw())
 
   return canvas
 }
 
+// Árbol: copa irregular hecha de muchos racimos de hojas, cada uno con su luz y su sombra,
+// y un color algo distinto en cada árbol. En climas fríos, abetos de varias capas.
+const LEAF_TONES = [
+  [86, 122, 62],
+  [72, 108, 58],
+  [104, 128, 64],
+  [62, 98, 60],
+  [118, 132, 70],
+]
+
 function drawTree(ctx, tile, random, count) {
   const cold = tile.temp < 0.3
   for (let n = 0; n < count; n++) {
-    const { x, y } = tileToScreen(tile.i + (random() - 0.5) * 0.6, tile.j + (random() - 0.5) * 0.6)
-    const size = 7 + random() * 5
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.2)'
+    const { x, y } = tileToScreen(tile.i + (random() - 0.5) * 0.7, tile.j + (random() - 0.5) * 0.7)
+    const size = 6 + random() * 6
+    // Sombra en el suelo, alargada hacia abajo a la derecha (la luz viene de arriba a la izquierda).
+    ctx.fillStyle = 'rgba(10, 20, 5, 0.25)'
     ctx.beginPath()
-    ctx.ellipse(x + 3, y, size * 0.9, size * 0.35, 0, 0, Math.PI * 2)
+    ctx.ellipse(x + size * 0.6, y + 1, size * 1.1, size * 0.4, 0.15, 0, Math.PI * 2)
     ctx.fill()
-    ctx.fillStyle = '#5a412c'
-    ctx.fillRect(x - 1.2, y - size * 0.9, 2.4, size * 0.9)
-    if (cold) {
-      // Abeto.
-      const g = ctx.createLinearGradient(x - size, 0, x + size, 0)
-      g.addColorStop(0, '#5f8a5c')
-      g.addColorStop(1, '#2c4a32')
-      ctx.fillStyle = g
-      ctx.beginPath()
-      ctx.moveTo(x, y - size * 2.6)
-      ctx.lineTo(x + size * 0.8, y - size * 0.5)
-      ctx.lineTo(x - size * 0.8, y - size * 0.5)
-      ctx.closePath()
-      ctx.fill()
-    } else {
-      const cy = y - size * 1.4
-      const g = ctx.createRadialGradient(x - size * 0.35, cy - size * 0.4, size * 0.1, x, cy, size)
-      g.addColorStop(0, '#9cbf6a')
-      g.addColorStop(0.45, '#5c8a44')
-      g.addColorStop(1, '#2f4f2a')
-      ctx.fillStyle = g
-      ctx.beginPath()
-      ctx.arc(x, cy, size, 0, Math.PI * 2)
-      ctx.fill()
+    if (cold) drawFir(ctx, x, y, size, random)
+    else drawLeafy(ctx, x, y, size, random)
+  }
+}
+
+function drawLeafy(ctx, x, y, size, random) {
+  // Tronco con dos ramas.
+  const trunk = ctx.createLinearGradient(x - 2, 0, x + 2, 0)
+  trunk.addColorStop(0, '#7a5a3c')
+  trunk.addColorStop(1, '#3e2b1c')
+  ctx.strokeStyle = trunk
+  ctx.lineCap = 'round'
+  ctx.lineWidth = Math.max(1.6, size * 0.22)
+  ctx.beginPath()
+  ctx.moveTo(x, y)
+  ctx.lineTo(x + (random() - 0.5) * 2, y - size * 1.1)
+  ctx.stroke()
+  ctx.lineWidth = Math.max(1, size * 0.12)
+  ctx.beginPath()
+  ctx.moveTo(x, y - size * 0.7)
+  ctx.lineTo(x - size * 0.45, y - size * 1.2)
+  ctx.moveTo(x, y - size * 0.8)
+  ctx.lineTo(x + size * 0.5, y - size * 1.25)
+  ctx.stroke()
+
+  const base = LEAF_TONES[Math.floor(random() * LEAF_TONES.length)]
+  const cx = x
+  const cy = y - size * 1.55
+  const clumps = 11 + Math.floor(random() * 6)
+  // Primero los racimos de atrás (más oscuros), luego los de delante y arriba (más claros).
+  const list = []
+  for (let k = 0; k < clumps; k++) {
+    const angle = random() * Math.PI * 2
+    const dist = Math.sqrt(random()) * size * 0.75
+    list.push({ px: cx + Math.cos(angle) * dist * 1.1, py: cy + Math.sin(angle) * dist * 0.85, r: size * (0.32 + random() * 0.22) })
+  }
+  list.sort((p, q) => q.py - p.py + (p.px - q.px) * 0.3)
+  for (const { px, py, r } of list) {
+    // Cuánta luz recibe: más arriba y a la izquierda, más luz.
+    const light = Math.max(0, Math.min(1, 0.55 - (py - cy) / (size * 1.4) - (px - cx) / (size * 2.2)))
+    const k = 0.62 + light * 0.6
+    const g = ctx.createRadialGradient(px - r * 0.35, py - r * 0.4, r * 0.1, px, py, r)
+    g.addColorStop(0, `rgb(${Math.min(255, base[0] * k * 1.25)}, ${Math.min(255, base[1] * k * 1.22)}, ${base[2] * k})`)
+    g.addColorStop(1, `rgb(${base[0] * k * 0.6}, ${base[1] * k * 0.62}, ${base[2] * k * 0.6})`)
+    ctx.fillStyle = g
+    ctx.beginPath()
+    // Contorno un poco irregular (no un círculo perfecto).
+    const points = 7
+    for (let q = 0; q <= points; q++) {
+      const t = (q / points) * Math.PI * 2
+      const rr = r * (0.82 + random() * 0.3)
+      const qx = px + Math.cos(t) * rr
+      const qy = py + Math.sin(t) * rr * 0.9
+      if (q === 0) ctx.moveTo(qx, qy)
+      else ctx.lineTo(qx, qy)
     }
+    ctx.closePath()
+    ctx.fill()
+  }
+  // Algunas hojas sueltas con brillo.
+  for (let k = 0; k < 6; k++) {
+    ctx.fillStyle = 'rgba(210, 230, 150, 0.35)'
+    ctx.fillRect(cx - size * 0.6 + random() * size * 0.8, cy - size * 0.6 + random() * size * 0.6, 1.2, 1.2)
+  }
+}
+
+function drawFir(ctx, x, y, size, random) {
+  ctx.fillStyle = '#4a3322'
+  ctx.fillRect(x - 1, y - size * 0.6, 2, size * 0.6)
+  const tiers = 4
+  const height = size * 2.8
+  for (let k = 0; k < tiers; k++) {
+    const top = y - size * 0.4 - height * ((k + 1) / tiers)
+    const bottom = y - size * 0.3 - height * (k / tiers) * 0.92
+    const w = size * (1 - k / (tiers + 1)) * 0.95
+    const g = ctx.createLinearGradient(x - w, 0, x + w, 0)
+    g.addColorStop(0, '#5d8660')
+    g.addColorStop(0.5, '#3a5f44')
+    g.addColorStop(1, '#22392b')
+    ctx.fillStyle = g
+    ctx.beginPath()
+    ctx.moveTo(x, top)
+    const steps = 6
+    for (let q = 0; q <= steps; q++) {
+      const t = q / steps
+      const px = x + w - t * w * 2
+      const py = bottom + (q % 2 ? -1.5 : 0) + (random() - 0.5)
+      ctx.lineTo(px, py)
+    }
+    ctx.closePath()
+    ctx.fill()
+  }
+}
+
+function drawPuddle(ctx, x, y, r, random) {
+  ctx.fillStyle = 'rgba(60, 50, 30, 0.35)'
+  blob(ctx, x, y + 0.5, r * 1.15, r * 0.5, random)
+  ctx.fill()
+  const g = ctx.createLinearGradient(x - r, y - r * 0.4, x + r, y + r * 0.4)
+  g.addColorStop(0, '#9fb9c4')
+  g.addColorStop(1, '#4d6f80')
+  ctx.fillStyle = g
+  blob(ctx, x, y, r, r * 0.42, random)
+  ctx.fill()
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)'
+  ctx.lineWidth = 0.8
+  ctx.beginPath()
+  ctx.moveTo(x - r * 0.4, y - r * 0.12)
+  ctx.lineTo(x + r * 0.1, y - r * 0.18)
+  ctx.stroke()
+}
+
+function blob(ctx, x, y, rx, ry, random) {
+  ctx.beginPath()
+  const n = 9
+  for (let q = 0; q <= n; q++) {
+    const t = (q / n) * Math.PI * 2
+    const k = 0.8 + random() * 0.35
+    const px = x + Math.cos(t) * rx * k
+    const py = y + Math.sin(t) * ry * k
+    if (q === 0) ctx.moveTo(px, py)
+    else ctx.lineTo(px, py)
+  }
+  ctx.closePath()
+}
+
+function drawDirtPatch(ctx, x, y, r) {
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r)
+  g.addColorStop(0, 'rgba(130, 100, 64, 0.55)')
+  g.addColorStop(1, 'rgba(130, 100, 64, 0)')
+  ctx.fillStyle = g
+  ctx.beginPath()
+  ctx.ellipse(x, y, r * 1.6, r * 0.7, 0, 0, Math.PI * 2)
+  ctx.fill()
+}
+
+function drawPebbles(ctx, x, y, random) {
+  const count = 1 + Math.floor(random() * 3)
+  for (let k = 0; k < count; k++) {
+    const px = x + (random() - 0.5) * 6
+    const py = y + (random() - 0.5) * 3
+    const r = 0.8 + random() * 1.4
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.25)'
+    ctx.beginPath()
+    ctx.ellipse(px + 0.6, py + 0.5, r, r * 0.55, 0, 0, Math.PI * 2)
+    ctx.fill()
+    const tone = 130 + random() * 60
+    ctx.fillStyle = `rgb(${tone}, ${tone * 0.96}, ${tone * 0.9})`
+    ctx.beginPath()
+    ctx.ellipse(px, py, r, r * 0.65, 0, 0, Math.PI * 2)
+    ctx.fill()
+  }
+}
+
+function drawTuft(ctx, x, y, random, fertility) {
+  const g = 90 + fertility * 50
+  ctx.strokeStyle = `rgba(${g * 0.75}, ${g}, ${g * 0.5}, 0.8)`
+  ctx.lineWidth = 0.7
+  for (let k = 0; k < 4; k++) {
+    ctx.beginPath()
+    ctx.moveTo(x + k - 1.5, y)
+    ctx.lineTo(x + k - 1.5 + (random() - 0.5) * 3, y - 2.5 - random() * 2.5)
+    ctx.stroke()
+  }
+}
+
+const FLOWER_COLORS = ['#e8dcc0', '#d9b84f', '#c98a9a', '#a69bd0']
+
+function drawFlowers(ctx, x, y, random) {
+  const color = FLOWER_COLORS[Math.floor(random() * FLOWER_COLORS.length)]
+  for (let k = 0; k < 4; k++) {
+    ctx.fillStyle = color
+    ctx.fillRect(x + (random() - 0.5) * 8, y + (random() - 0.5) * 4, 1.3, 1.3)
+  }
+}
+
+function drawShrub(ctx, tile, random) {
+  const { x, y } = tileToScreen(tile.i + (random() - 0.5) * 0.6, tile.j + (random() - 0.5) * 0.6)
+  ctx.fillStyle = 'rgba(10, 20, 5, 0.22)'
+  ctx.beginPath()
+  ctx.ellipse(x + 2, y + 0.5, 6, 2.4, 0, 0, Math.PI * 2)
+  ctx.fill()
+  const base = LEAF_TONES[Math.floor(random() * LEAF_TONES.length)]
+  for (let k = 0; k < 6; k++) {
+    const px = x + (random() - 0.5) * 7
+    const py = y - 2 - random() * 3
+    const r = 2 + random() * 1.8
+    const light = 0.75 + (py < y - 3.5 ? 0.3 : 0) + (px < x ? 0.1 : 0)
+    ctx.fillStyle = `rgb(${base[0] * light}, ${base[1] * light}, ${base[2] * light})`
+    ctx.beginPath()
+    ctx.arc(px, py, r, 0, Math.PI * 2)
+    ctx.fill()
   }
 }
 
 function drawRock(ctx, tile, random) {
-  const { x, y } = tileToScreen(tile.i, tile.j)
-  const s = 5 + random() * 5
-  const g = ctx.createLinearGradient(x - s, y - s, x + s, y)
-  g.addColorStop(0, '#b3a999')
-  g.addColorStop(1, '#5e564b')
-  ctx.fillStyle = g
+  const { x, y } = tileToScreen(tile.i + (random() - 0.5) * 0.5, tile.j + (random() - 0.5) * 0.5)
+  const s = 3.5 + random() * 4.5
+  ctx.fillStyle = 'rgba(10, 15, 5, 0.3)'
   ctx.beginPath()
-  ctx.ellipse(x, y - s * 0.4, s, s * 0.7, 0, 0, Math.PI * 2)
+  ctx.ellipse(x + s * 0.5, y + 0.5, s * 1.2, s * 0.45, 0, 0, Math.PI * 2)
+  ctx.fill()
+  // Cuerpo de la roca: forma irregular, oscura abajo a la derecha.
+  const g = ctx.createLinearGradient(x - s, y - s * 1.4, x + s, y)
+  g.addColorStop(0, '#bdb4a4')
+  g.addColorStop(0.5, '#8d8475')
+  g.addColorStop(1, '#4f483e')
+  ctx.fillStyle = g
+  blob(ctx, x, y - s * 0.45, s, s * 0.7, random)
+  ctx.fill()
+  // Cara de arriba más clara y algo de musgo.
+  ctx.fillStyle = 'rgba(235, 228, 212, 0.35)'
+  blob(ctx, x - s * 0.25, y - s * 0.8, s * 0.5, s * 0.28, random)
+  ctx.fill()
+  if (random() < 0.5) {
+    ctx.fillStyle = 'rgba(96, 122, 60, 0.6)'
+    blob(ctx, x + s * 0.2, y - s * 0.95, s * 0.35, s * 0.18, random)
+    ctx.fill()
+  }
+}
+
+// Cada casa va en su propio canvas para que PixiJS la ordene con los habitantes
+// (así tapa a quien pasa por detrás). El centro de su planta queda en (HUT_ANCHOR_X, HUT_ANCHOR_Y).
+export const HUT_CANVAS_W = 48
+export const HUT_CANVAS_H = 48
+export const HUT_ANCHOR_X = 24
+export const HUT_ANCHOR_Y = 38
+export const HUT_VARIANTS = 4
+
+const WALLS = [
+  [196, 172, 132],
+  [178, 150, 112],
+  [204, 186, 150],
+  [168, 146, 118],
+]
+const ROOFS = [
+  [196, 160, 96],
+  [170, 134, 80],
+  [150, 118, 74],
+  [184, 150, 98],
+]
+
+export function drawHutCanvas(variant) {
+  const canvas = document.createElement('canvas')
+  canvas.width = HUT_CANVAS_W * 2
+  canvas.height = HUT_CANVAS_H * 2
+  const ctx = canvas.getContext('2d')
+  ctx.scale(2, 2)
+  drawHouse(ctx, HUT_ANCHOR_X, HUT_ANCHOR_Y, variant % HUT_VARIANTS, seededRandom(variant * 131 + 7))
+  return canvas
+}
+
+const shade = (c, k) => `rgb(${Math.round(Math.min(255, c[0] * k))}, ${Math.round(Math.min(255, c[1] * k))}, ${Math.round(Math.min(255, c[2] * k))})`
+
+function polygon(ctx, points, fill) {
+  ctx.fillStyle = fill
+  ctx.beginPath()
+  points.forEach(([px, py], k) => (k ? ctx.lineTo(px, py) : ctx.moveTo(px, py)))
+  ctx.closePath()
   ctx.fill()
 }
 
-function drawHut(ctx, hut) {
-  const { x, y } = tileToScreen(hut.i, hut.j)
-  const r = TILE_W * 0.36
-  // Sombra.
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.25)'
+// Casa de planta cuadrada vista en isométrico: paredes de adobe y madera,
+// tejado de paja a dos aguas, puerta y ventana. La luz viene de la izquierda.
+function drawHouse(ctx, x, y, variant, random) {
+  const hw = TILE_W * 0.42
+  const hh = TILE_H * 0.42
+  const wallH = 9 + (variant % 2) * 2
+  const ridgeH = 11
+  const wall = WALLS[variant]
+  const roof = ROOFS[variant]
+  const top = [x, y - hh]
+  const right = [x + hw, y]
+  const bottom = [x, y + hh]
+  const left = [x - hw, y]
+  const up = ([px, py], h) => [px, py - h]
+  const mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]
+  const ridgeA = up(mid(left, top), wallH + ridgeH)
+  const ridgeB = up(mid(bottom, right), wallH + ridgeH)
+
+  // Sombra en el suelo.
+  ctx.fillStyle = 'rgba(10, 15, 5, 0.3)'
   ctx.beginPath()
-  ctx.ellipse(x + 4, y + 1, r * 1.15, r * 0.5, 0, 0, Math.PI * 2)
+  ctx.ellipse(x + 6, y + 2, hw * 1.25, hh * 1.3, 0, 0, Math.PI * 2)
   ctx.fill()
-  // Pared de barro (cilindro corto).
-  const wall = ctx.createLinearGradient(x - r, 0, x + r, 0)
-  wall.addColorStop(0, '#d8c09a')
-  wall.addColorStop(1, '#8c6f4f')
-  ctx.fillStyle = wall
+
+  // Pared derecha (en sombra) con el hastial triangular.
+  polygon(ctx, [bottom, right, up(right, wallH), ridgeB, up(bottom, wallH)], shade(wall, 0.68))
+  // Pared izquierda (iluminada).
+  polygon(ctx, [left, bottom, up(bottom, wallH), up(left, wallH)], shade(wall, 1.02))
+
+  // Postes de madera en las esquinas y vigas.
+  ctx.strokeStyle = 'rgba(70, 48, 30, 0.85)'
+  ctx.lineWidth = 1.2
+  for (const corner of [left, bottom, right]) {
+    ctx.beginPath()
+    ctx.moveTo(...corner)
+    ctx.lineTo(...up(corner, wallH))
+    ctx.stroke()
+  }
+  ctx.lineWidth = 0.8
   ctx.beginPath()
-  ctx.ellipse(x, y, r, r * 0.5, 0, 0, Math.PI)
-  ctx.lineTo(x - r, y - r * 0.55)
-  ctx.ellipse(x, y - r * 0.55, r, r * 0.5, 0, Math.PI, 0, true)
-  ctx.closePath()
-  ctx.fill()
-  // Puerta mirando hacia delante.
-  ctx.fillStyle = '#3a281b'
+  ctx.moveTo(...up(left, wallH * 0.5))
+  ctx.lineTo(...up(bottom, wallH * 0.5))
+  ctx.stroke()
+
+  // Manchas del adobe.
+  for (let k = 0; k < 10; k++) {
+    const t = random()
+    const h = random() * wallH
+    const onLeft = random() < 0.5
+    const p = onLeft ? [lerp(left[0], bottom[0], t), lerp(left[1], bottom[1], t) - h] : [lerp(bottom[0], right[0], t), lerp(bottom[1], right[1], t) - h]
+    ctx.fillStyle = random() < 0.5 ? 'rgba(255, 240, 210, 0.18)' : 'rgba(60, 40, 20, 0.15)'
+    ctx.fillRect(p[0], p[1], 1.5, 1)
+  }
+
+  // Puerta en la pared izquierda y ventana en la derecha.
+  const doorBase = [lerp(left[0], bottom[0], 0.55), lerp(left[1], bottom[1], 0.55)]
+  polygon(ctx, [doorBase, [doorBase[0] + 3.2, doorBase[1] + 1.6], [doorBase[0] + 3.2, doorBase[1] + 1.6 - 6.5], [doorBase[0], doorBase[1] - 6.5]], '#3b2a1c')
+  const win = [lerp(bottom[0], right[0], 0.45), lerp(bottom[1], right[1], 0.45) - wallH * 0.45]
+  polygon(ctx, [win, [win[0] + 2.6, win[1] - 1.3], [win[0] + 2.6, win[1] - 3.8], [win[0], win[1] - 2.5]], '#2b2018')
+
+  // Tejado de paja con alero: faldón trasero, faldón delantero y borde.
+  const eave = 2.2
+  const eL = up([left[0] - eave, left[1] + 0.5], wallH - 1)
+  const eB = up([bottom[0], bottom[1] + eave], wallH - 1)
+  const eR = up([right[0] + eave, right[1] + 0.5], wallH - 1)
+  const eT = up([top[0], top[1] - eave], wallH - 1)
+  const rA = [ridgeA[0] - eave * 0.8, ridgeA[1] - 0.4]
+  const rB = [ridgeB[0] + eave * 0.8, ridgeB[1] + 0.4]
+  polygon(ctx, [rA, rB, eR, eT], shade(roof, 0.62))
+  const front = ctx.createLinearGradient(eL[0], eL[1], ridgeA[0], ridgeA[1])
+  front.addColorStop(0, shade(roof, 0.82))
+  front.addColorStop(1, shade(roof, 1.15))
+  polygon(ctx, [eL, eB, rB, rA], front)
+
+  // Trazos de paja en el faldón delantero, siguiendo la pendiente.
+  for (let k = 0; k < 26; k++) {
+    const t = random()
+    const s0 = [lerp(eL[0], eB[0], t), lerp(eL[1], eB[1], t)]
+    const s1 = [lerp(rA[0], rB[0], t), lerp(rA[1], rB[1], t)]
+    const a0 = random() * 0.7
+    const len = 0.15 + random() * 0.25
+    ctx.strokeStyle = random() < 0.55 ? 'rgba(90, 62, 30, 0.35)' : 'rgba(250, 230, 170, 0.35)'
+    ctx.lineWidth = 0.7
+    ctx.beginPath()
+    ctx.moveTo(lerp(s0[0], s1[0], a0), lerp(s0[1], s1[1], a0))
+    ctx.lineTo(lerp(s0[0], s1[0], a0 + len), lerp(s0[1], s1[1], a0 + len))
+    ctx.stroke()
+  }
+  // Borde del alero y cumbrera.
+  ctx.strokeStyle = shade(roof, 0.5)
+  ctx.lineWidth = 1
   ctx.beginPath()
-  ctx.ellipse(x + r * 0.35, y + r * 0.05, r * 0.18, r * 0.32, 0, Math.PI, 0)
-  ctx.fill()
-  // Tejado de paja cónico.
-  const roof = ctx.createLinearGradient(x - r * 1.2, y - r * 2, x + r * 1.2, y)
-  roof.addColorStop(0, '#ecd497')
-  roof.addColorStop(0.5, '#b8904f')
-  roof.addColorStop(1, '#6f5030')
-  ctx.fillStyle = roof
+  ctx.moveTo(...eL)
+  ctx.lineTo(...eB)
+  ctx.lineTo(...eR)
+  ctx.stroke()
+  ctx.strokeStyle = shade(roof, 1.25)
+  ctx.lineWidth = 1.4
   ctx.beginPath()
-  ctx.moveTo(x, y - r * 2.1)
-  ctx.lineTo(x + r * 1.2, y - r * 0.5)
-  ctx.ellipse(x, y - r * 0.5, r * 1.2, r * 0.55, 0, 0, Math.PI)
-  ctx.closePath()
-  ctx.fill()
+  ctx.moveTo(...rA)
+  ctx.lineTo(...rB)
+  ctx.stroke()
 }
 
 function drawCampfire(ctx, center) {

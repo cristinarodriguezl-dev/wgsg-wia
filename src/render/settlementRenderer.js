@@ -3,7 +3,22 @@
 // sitio a otro. Se puede arrastrar para mirar alrededor.
 import { Application, Container, Sprite, Text, Texture } from 'pixi.js'
 import { drawCreature } from './creatureImage.js'
-import { buildLayout, buildTerrain, CANVAS_H, CANVAS_W, drawSettlementScene, MAP_SIZE, tileToScreen } from './settlementScene.js'
+import {
+  buildLayout,
+  buildTerrain,
+  CANVAS_H,
+  CANVAS_W,
+  drawHutCanvas,
+  drawSettlementScene,
+  HUT_ANCHOR_X,
+  HUT_ANCHOR_Y,
+  HUT_CANVAS_H,
+  HUT_CANVAS_W,
+  HUT_VARIANTS,
+  MAP_SIZE,
+  tileToScreen,
+} from './settlementScene.js'
+import { findPath } from './pathfinding.js'
 
 const VIEW_W = 640
 const VIEW_H = 480
@@ -47,9 +62,36 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
   })
   app.canvas.style.cursor = 'grab'
 
+  // Casas: cada una es un sprite aparte, ordenado por profundidad junto a los habitantes,
+  // así tapa a quien pasa por detrás.
+  const hutTextures = Array.from({ length: HUT_VARIANTS }, (_, v) => Texture.from(drawHutCanvas(v)))
+  let hutSprites = []
+  let blocked = new Uint8Array(MAP_SIZE * MAP_SIZE)
+  function placeHuts() {
+    hutSprites.forEach((sprite) => actors.removeChild(sprite))
+    blocked = new Uint8Array(MAP_SIZE * MAP_SIZE)
+    tiles.forEach((t, k) => {
+      if (t.type === 'water' || t.type === 'ice' || t.type === 'rock') blocked[k] = 1
+    })
+    hutSprites = layout.huts.map((h, n) => {
+      blocked[h.j * MAP_SIZE + h.i] = 1
+      const sprite = new Sprite(hutTextures[(h.i * 7 + h.j * 3 + n) % HUT_VARIANTS])
+      sprite.width = HUT_CANVAS_W
+      sprite.height = HUT_CANVAS_H
+      sprite.anchor.set(HUT_ANCHOR_X / HUT_CANVAS_W, HUT_ANCHOR_Y / HUT_CANVAS_H)
+      const p = tileToScreen(h.i, h.j)
+      sprite.position.set(p.x, p.y)
+      sprite.zIndex = p.y
+      actors.addChild(sprite)
+      return sprite
+    })
+  }
+  placeHuts()
+
   const isWalkable = (i, j) => {
-    const t = tiles[Math.round(j) * MAP_SIZE + Math.round(i)]
-    return t && t.type !== 'water' && t.type !== 'ice' && t.type !== 'rock'
+    const ri = Math.round(i)
+    const rj = Math.round(j)
+    return ri >= 0 && rj >= 0 && ri < MAP_SIZE && rj < MAP_SIZE && !blocked[rj * MAP_SIZE + ri]
   }
 
   // Sitios a los que van los habitantes: la puerta de una choza, un campo o la plaza.
@@ -57,7 +99,7 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
     const roll = Math.random()
     if (roll < 0.4 && layout.huts.length) {
       const h = layout.huts[Math.floor(Math.random() * layout.huts.length)]
-      return { i: h.i + 1, j: h.j + 1 }
+      return { i: h.i, j: h.j + 1, enter: true }
     }
     if (roll < 0.7 && layout.fields.length) {
       const f = layout.fields[Math.floor(Math.random() * layout.fields.length)]
@@ -74,7 +116,7 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
     sprite.tile = { ...start }
     sprite.pickTarget = pickTarget
     sprite.speed = speed
-    sprite.target = null
+    sprite.path = null
     sprite.wait = Math.random() * 3
     sprite.phase = Math.random() * 10
     actors.addChild(sprite)
@@ -114,12 +156,15 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
     const nextLayout = buildLayout(tiles, next)
     if (nextLayout.huts.length !== layout.huts.length || nextLayout.fields.length !== layout.fields.length) {
       layout = nextLayout
+      placeHuts()
       background.texture.destroy(true)
       background.texture = Texture.from(drawSettlementScene(document.createElement('canvas'), tiles, layout, next, planet))
     }
   }
   update(settlement)
 
+  // Cada uno elige un destino, va por un camino que rodea casas y agua, se para un rato
+  // (o entra en casa y desaparece) y vuelve a empezar.
   app.ticker.add((ticker) => {
     const dt = Math.min(0.1, ticker.deltaMS / 1000)
     for (const walker of [...villagers, ...animals]) {
@@ -127,31 +172,45 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
       if (walker.wait > 0) {
         walker.wait -= dt
         if (walker.wait <= 0) {
+          walker.visible = true
           const target = walker.pickTarget()
-          walker.target = isWalkable(target.i, target.j) ? target : null
-          if (!walker.target) walker.wait = 0.5
+          const path = isWalkable(target.i, target.j) ? findPath(walker.tile, target, isWalkable, MAP_SIZE) : null
+          if (path) {
+            walker.path = path
+            walker.enter = target.enter
+          } else {
+            walker.wait = 0.5
+          }
         }
-      } else if (walker.target) {
-        const di = walker.target.i - walker.tile.i
-        const dj = walker.target.j - walker.tile.j
+      } else if (walker.path) {
+        const next = walker.path[0]
+        const di = next.i - walker.tile.i
+        const dj = next.j - walker.tile.j
         const d = Math.hypot(di, dj)
         const step = walker.speed * dt
         if (d <= step) {
-          walker.target = null
-          walker.wait = 1 + Math.random() * 4
+          walker.tile.i = next.i
+          walker.tile.j = next.j
+          walker.path.shift()
+          if (!walker.path.length) {
+            walker.path = null
+            // Al llegar a la puerta de una casa, entra un rato.
+            if (walker.enter) walker.visible = false
+            walker.wait = walker.enter ? 3 + Math.random() * 6 : 1 + Math.random() * 4
+          }
         } else {
           walker.tile.i += (di / d) * step
           walker.tile.j += (dj / d) * step
           // En pantalla, avanzar en i va a la derecha y avanzar en j a la izquierda.
-          walker.facing = di - dj > 0 ? 1 : -1
+          if (Math.abs(di - dj) > 0.01) walker.facing = di - dj > 0 ? 1 : -1
         }
       }
       const p = tileToScreen(walker.tile.i, walker.tile.j)
-      const hop = walker.target ? Math.abs(Math.sin(walker.phase * 8)) * 2 : 0
+      const hop = walker.path ? Math.abs(Math.sin(walker.phase * 8)) * 2 : 0
       walker.position.set(p.x, p.y - hop)
       // Las imágenes miran a la izquierda: se voltean al andar hacia la derecha.
       walker.scale.x = Math.abs(walker.scale.x) * (walker.facing === 1 ? -1 : 1)
-      walker.zIndex = p.y
+      walker.zIndex = p.y + 0.5
     }
   })
 
