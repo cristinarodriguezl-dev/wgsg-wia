@@ -11,6 +11,9 @@ export const CANVAS_W = MAP_SIZE * TILE_W
 export const CANVAS_H = MAP_SIZE * TILE_H + 60 // margen arriba para árboles y chozas
 const TOP = 60
 const SPAN = 0.14 // trozo del planeta que se ve (en radios del planeta)
+// Claro alrededor de la plaza (en casillas): ahí no hay árboles y ahí se construye.
+// Es fijo, así el terreno se pinta una sola vez aunque el asentamiento crezca.
+export const CLEAR_RADIUS = 12
 
 const lerp = (a, b, t) => a + (b - a) * t
 const mix = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)]
@@ -101,7 +104,7 @@ export function buildLayout(tiles, settlement) {
 
   // Espiral de casillas alrededor del centro.
   const ring = []
-  for (let r = 2; r < 16; r++) {
+  for (let r = 2; r <= CLEAR_RADIUS; r++) {
     for (let di = -r; di <= r; di++) {
       for (let dj = -r; dj <= r; dj++) {
         if (Math.max(Math.abs(di), Math.abs(dj)) === r) ring.push([c + di, c + dj, r])
@@ -121,7 +124,7 @@ export function buildLayout(tiles, settlement) {
   const farthestHut = huts.reduce((m, h) => Math.max(m, Math.abs(h.i - c), Math.abs(h.j - c)), 2)
   for (const [i, j, r] of ring) {
     if (fields.length >= fieldCount) break
-    if (r < farthestHut + 2 || r > farthestHut + 7 || i % 3 !== 0 || j % 3 !== 0) continue
+    if (r < farthestHut + 2 || r > CLEAR_RADIUS - 1 || i % 3 !== 0 || j % 3 !== 0) continue
     const cells = [[i, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]]
     if (cells.every(([a, b]) => free(a, b) && tileAt(tiles, a, b).type !== 'sand')) {
       fields.push({ i, j })
@@ -175,7 +178,9 @@ function diamond(ctx, x, y, w = TILE_W, h = TILE_H) {
   ctx.closePath()
 }
 
-export function drawSettlementScene(canvas, tiles, layout, settlement, planet) {
+// Terreno: suelo, agua, detalles, árboles, rocas y la plaza con la hoguera.
+// No depende de cuántas casas o campos haya, así que se pinta una sola vez.
+export function drawTerrain(canvas, tiles, settlement, planet) {
   canvas.width = CANVAS_W
   canvas.height = CANVAS_H
   const ctx = canvas.getContext('2d')
@@ -183,14 +188,10 @@ export function drawSettlementScene(canvas, tiles, layout, settlement, planet) {
   ctx.fillStyle = '#16141b'
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H)
 
-  const isPlaza = (t) => Math.abs(t.i - layout.center.i) <= 1 && Math.abs(t.j - layout.center.j) <= 1
-  const fieldCells = new Set()
-  for (const f of layout.fields) for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) fieldCells.add((f.i + a) * 1000 + f.j + b)
-  const hutDoors = new Set(layout.huts.map((h) => h.i * 1000 + h.j + 1))
-
-  // Cerca de las casas no hay árboles (se han talado), para que no tapen a los habitantes.
-  const villageRadius = layout.huts.reduce((m, h) => Math.max(m, Math.abs(h.i - layout.center.i), Math.abs(h.j - layout.center.j)), 2) + 3
-  const nearVillage = (t) => Math.max(Math.abs(t.i - layout.center.i), Math.abs(t.j - layout.center.j)) <= villageRadius
+  const center = { i: MAP_SIZE / 2, j: MAP_SIZE / 2 }
+  const isPlaza = (t) => Math.abs(t.i - center.i) <= 1 && Math.abs(t.j - center.j) <= 1
+  // En el claro no hay árboles (se han talado), para que no tapen a los habitantes.
+  const nearVillage = (t) => Math.max(Math.abs(t.i - center.i), Math.abs(t.j - center.j)) <= CLEAR_RADIUS + 1
 
   // 1) Suelo: casillas con un poco de variación de color, ligeramente más grandes para que no se vean juntas.
   for (const t of tiles) {
@@ -210,8 +211,7 @@ export function drawSettlementScene(canvas, tiles, layout, settlement, planet) {
     } else if (t.type !== 'sand' && touchesWater(tiles, t)) {
       color = mix(color, COLORS.sand, 0.65)
     }
-    if (isPlaza(t) || hutDoors.has(t.i * 1000 + t.j)) color = mix(color, COLORS.dirt, 0.75)
-    if (fieldCells.has(t.i * 1000 + t.j)) color = COLORS.field
+    if (isPlaza(t)) color = mix(color, COLORS.dirt, 0.75)
     ctx.fillStyle = rgb(color, k)
     diamond(ctx, x, y, TILE_W + 1.5, TILE_H + 1)
     ctx.fill()
@@ -261,23 +261,59 @@ export function drawSettlementScene(canvas, tiles, layout, settlement, planet) {
   // Detalles del suelo: charcos, calvas de tierra, piedrecitas, matas y flores.
   for (const t of tiles) {
     if (t.type === 'water' || t.type === 'ice') continue
-    const k = t.i * 1000 + t.j
-    if (fieldCells.has(k) || isPlaza(t)) continue
+    if (isPlaza(t)) continue
     const { x, y } = tileToScreen(t.i, t.j)
     const ox = () => x + (random() - 0.5) * TILE_W * 0.6
     const oy = () => y + (random() - 0.5) * TILE_H * 0.5
     const grassy = t.type === 'grass' || t.type === 'forest'
-    if (grassy && random() < 0.012 + t.fertility * 0.012) drawPuddle(ctx, ox(), oy(), 5 + random() * 8, random)
+    if (grassy && !nearVillage(t) && random() < 0.012 + t.fertility * 0.012) drawPuddle(ctx, ox(), oy(), 5 + random() * 8, random)
     if (grassy && random() < 0.04) drawDirtPatch(ctx, ox(), oy(), 4 + random() * 6)
     if (random() < (t.type === 'sand' || t.type === 'rock' ? 0.5 : 0.12)) drawPebbles(ctx, ox(), oy(), random)
     if (grassy && random() < 0.35) drawTuft(ctx, ox(), oy(), random, t.fertility)
     if (grassy && random() < 0.05 + t.fertility * 0.05) drawFlowers(ctx, ox(), oy(), random)
   }
 
-  // 3) Surcos de los campos.
-  ctx.strokeStyle = 'rgba(70, 50, 28, 0.55)'
-  ctx.lineWidth = 1
+  // Objetos con altura, de atrás hacia delante: árboles, rocas y la hoguera.
+  const objects = []
+  for (const t of tiles) {
+    const cleared = nearVillage(t)
+    if (t.type === 'forest' && !cleared) objects.push({ depth: t.i + t.j, draw: () => drawTree(ctx, t, random, 2) })
+    else if (t.type === 'grass' && !cleared && random() < 0.03 + t.fertility * 0.04) objects.push({ depth: t.i + t.j, draw: () => drawTree(ctx, t, random, 1) })
+    else if (t.type === 'rock' && random() < 0.25) objects.push({ depth: t.i + t.j, draw: () => drawRock(ctx, t, random) })
+    else if (t.type !== 'water' && t.type !== 'ice' && !cleared && random() < 0.012) objects.push({ depth: t.i + t.j, draw: () => drawRock(ctx, t, random) })
+    else if (t.type === 'grass' && !cleared && random() < 0.03 + t.fertility * 0.03) objects.push({ depth: t.i + t.j, draw: () => drawShrub(ctx, t, random) })
+  }
+  objects.push({ depth: center.i + center.j, draw: () => drawCampfire(ctx, center) })
+  objects.sort((a, b) => a.depth - b.depth).forEach((o) => o.draw())
+
+  return canvas
+}
+
+// Lo que cambia al crecer: campos de cultivo y la tierra pisada delante de cada puerta.
+// Se pinta en un canvas transparente encima del terreno; es rápido de repintar.
+export function drawBuildings(canvas, layout) {
+  if (canvas.width !== CANVAS_W) {
+    canvas.width = CANVAS_W
+    canvas.height = CANVAS_H
+  }
+  const ctx = canvas.getContext('2d')
+  ctx.clearRect(0, 0, CANVAS_W, CANVAS_H)
+  for (const h of layout.huts) {
+    const { x, y } = tileToScreen(h.i, h.j + 1)
+    ctx.fillStyle = 'rgba(150, 118, 82, 0.7)'
+    diamond(ctx, x, y, TILE_W * 0.8, TILE_H * 0.8)
+    ctx.fill()
+  }
   for (const f of layout.fields) {
+    for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+      const { x, y } = tileToScreen(f.i + a, f.j + b)
+      ctx.fillStyle = rgb(COLORS.field)
+      diamond(ctx, x, y, TILE_W + 1.5, TILE_H + 1)
+      ctx.fill()
+    }
+    // Surcos.
+    ctx.strokeStyle = 'rgba(70, 50, 28, 0.55)'
+    ctx.lineWidth = 1
     for (let s = 0; s < 6; s++) {
       const a = tileToScreen(f.i + s / 3 - 0.45, f.j - 0.45)
       const b = tileToScreen(f.i + s / 3 - 0.45, f.j + 1.45)
@@ -286,27 +322,14 @@ export function drawSettlementScene(canvas, tiles, layout, settlement, planet) {
       ctx.lineTo(b.x, b.y)
       ctx.stroke()
     }
-    // Brotes verdes.
+    // Brotes: cada campo tiene siempre los mismos (azar con su posición como semilla).
+    const random = seededRandom(f.i * 131 + f.j * 7 + 1)
+    ctx.fillStyle = 'rgba(120, 160, 70, 0.9)'
     for (let s = 0; s < 14; s++) {
       const p = tileToScreen(f.i - 0.4 + random() * 1.8, f.j - 0.4 + random() * 1.8)
-      ctx.fillStyle = 'rgba(120, 160, 70, 0.9)'
       ctx.fillRect(p.x - 1, p.y - 2, 2, 2)
     }
   }
-
-  // 4) Objetos con altura, de atrás hacia delante: árboles, rocas, chozas y la hoguera.
-  const objects = []
-  for (const t of tiles) {
-    const cleared = layout.used.has(t.i * 1000 + t.j) || hutDoors.has(t.i * 1000 + t.j)
-    if (t.type === 'forest' && !cleared && !nearVillage(t)) objects.push({ depth: t.i + t.j, draw: () => drawTree(ctx, t, random, 2) })
-    else if (t.type === 'grass' && !cleared && !nearVillage(t) && random() < 0.03 + t.fertility * 0.04) objects.push({ depth: t.i + t.j, draw: () => drawTree(ctx, t, random, 1) })
-    else if (t.type === 'rock' && random() < 0.25) objects.push({ depth: t.i + t.j, draw: () => drawRock(ctx, t, random) })
-    else if (t.type !== 'water' && t.type !== 'ice' && !cleared && !nearVillage(t) && random() < 0.012) objects.push({ depth: t.i + t.j, draw: () => drawRock(ctx, t, random) })
-    else if (t.type === 'grass' && !cleared && random() < 0.03 + t.fertility * 0.03) objects.push({ depth: t.i + t.j, draw: () => drawShrub(ctx, t, random) })
-  }
-  objects.push({ depth: layout.center.i + layout.center.j, draw: () => drawCampfire(ctx, layout.center) })
-  objects.sort((a, b) => a.depth - b.depth).forEach((o) => o.draw())
-
   return canvas
 }
 

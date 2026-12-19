@@ -8,8 +8,9 @@ import {
   buildTerrain,
   CANVAS_H,
   CANVAS_W,
+  drawBuildings,
   drawHutCanvas,
-  drawSettlementScene,
+  drawTerrain,
   HUT_ANCHOR_X,
   HUT_ANCHOR_Y,
   HUT_CANVAS_H,
@@ -33,8 +34,12 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
   let layout = buildLayout(tiles, settlement)
   const map = new Container()
   app.stage.addChild(map)
-  const background = new Sprite(Texture.from(drawSettlementScene(document.createElement('canvas'), tiles, layout, settlement, planet)))
-  map.addChild(background)
+  // El terreno se pinta una sola vez; los campos y la tierra de las puertas van en otra capa
+  // que se repinta (rápido) cuando el asentamiento gana o pierde casas.
+  map.addChild(new Sprite(Texture.from(drawTerrain(document.createElement('canvas'), tiles, settlement, planet))))
+  const buildingsCanvas = drawBuildings(document.createElement('canvas'), layout)
+  const buildingsTexture = Texture.from(buildingsCanvas)
+  map.addChild(new Sprite(buildingsTexture))
   const actors = new Container()
   actors.sortableChildren = true
   map.addChild(actors)
@@ -157,8 +162,8 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
     if (nextLayout.huts.length !== layout.huts.length || nextLayout.fields.length !== layout.fields.length) {
       layout = nextLayout
       placeHuts()
-      background.texture.destroy(true)
-      background.texture = Texture.from(drawSettlementScene(document.createElement('canvas'), tiles, layout, next, planet))
+      drawBuildings(buildingsCanvas, layout)
+      buildingsTexture.source.update()
     }
   }
   update(settlement)
