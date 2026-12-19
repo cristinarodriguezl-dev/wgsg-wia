@@ -1,5 +1,6 @@
 import { PLANET_SLIDERS, getSliderEffect } from '../data/planetOptions.js'
 import PlanetPreview from './PlanetPreview.jsx'
+import WindowLayout from './WindowLayout.jsx'
 
 export default function PlanetEditor({ planet, onChange, onBack, onNext }) {
   function setValue(key, value) {
@@ -7,15 +8,25 @@ export default function PlanetEditor({ planet, onChange, onBack, onNext }) {
   }
 
   return (
-    <div className="editor">
-      <h2>Crea tu planeta</h2>
-      <div className="editor-body">
-        <PlanetPreview planet={planet} />
-        <div className="editor-controls">
+    <WindowLayout
+      title="Crea tu planeta"
+      sceneClass="scene-space"
+      left={
+        <>
+          <p className="hint">
+            Ajusta las barras para dar forma al mundo donde vivirá tu especie. Cada valor tiene
+            consecuencias para la vida.
+          </p>
+          <div className="margin-spacer" />
+          <button onClick={onBack}>Atrás</button>
+        </>
+      }
+      right={
+        <>
           {PLANET_SLIDERS.map((slider) => (
-            <label key={slider.key} className="slider">
-              <span className="slider-label">
-                {slider.label}: {planet[slider.key]}%
+            <label key={slider.key} className="field">
+              <span className="field-label">
+                {slider.label} <span className="field-value">{planet[slider.key]}%</span>
               </span>
               <input
                 type="range"
@@ -27,14 +38,14 @@ export default function PlanetEditor({ planet, onChange, onBack, onNext }) {
               <span className="hint">{getSliderEffect(slider, planet[slider.key])}</span>
             </label>
           ))}
-        </div>
-      </div>
-      <div className="editor-actions">
-        <button onClick={onBack}>Atrás</button>
-        <button className="primary" onClick={onNext}>
-          Siguiente: tu especie
-        </button>
-      </div>
-    </div>
+          <div className="margin-spacer" />
+          <button className="primary" onClick={onNext}>
+            Siguiente: tu especie
+          </button>
+        </>
+      }
+    >
+      <PlanetPreview planet={planet} size={420} />
+    </WindowLayout>
   )
 }

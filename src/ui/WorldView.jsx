@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { createWorldRenderer } from '../render/worldRenderer.js'
 
-// Hueco de la pantalla donde PixiJS dibuja el mundo.
+// Hueco donde PixiJS dibuja el mundo.
 // Se vuelve a crear solo si cambia el mundo (planeta, especie o animales).
 export default function WorldView({ world }) {
   const containerRef = useRef(null)

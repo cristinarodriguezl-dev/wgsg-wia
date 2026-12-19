@@ -1,43 +1,49 @@
 import WorldView from './WorldView.jsx'
 import CreaturePreview from './CreaturePreview.jsx'
+import WindowLayout from './WindowLayout.jsx'
 
 export default function GameScreen({ world, simState, status, onSave, onMenu }) {
   return (
-    <div className="game-screen">
-      <WorldView world={world} />
-      <aside className="side-panel">
-        <div className="species-card">
-          <CreaturePreview creature={world.species} size={64} />
-          <div>
-            <h2>{world.species.name}</h2>
-            <p>Población: {simState?.population ?? '...'}</p>
+    <WindowLayout
+      left={
+        <>
+          <div className="species-card">
+            <CreaturePreview creature={world.species} size={84} />
+            <div>
+              <h2>{world.species.name}</h2>
+              <p className="hint">Población: {simState?.population ?? '...'}</p>
+            </div>
           </div>
-        </div>
-        <p className="hint">Tick: {simState?.tick ?? '...'}</p>
 
-        <h3>Animales del planeta</h3>
-        <ul className="animal-list">
-          {world.animals.map((animal) => (
-            <li key={animal.id}>
-              <CreaturePreview creature={animal} size={40} />
-              <div>
-                <strong>{animal.name}</strong>
-                <span className="hint">
-                  {animal.role} · {animal.diet}
-                </span>
-              </div>
-            </li>
-          ))}
-        </ul>
-
-        <div className="buttons">
+          <h3>Animales del planeta</h3>
+          <ul className="animal-list">
+            {world.animals.map((animal) => (
+              <li key={animal.id}>
+                <CreaturePreview creature={animal} size={52} />
+                <div>
+                  <strong>{animal.name}</strong>
+                  <span className="hint">
+                    {animal.role} · {animal.diet}
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
+      }
+      right={
+        <>
           <button onClick={onSave} disabled={!simState}>
             Guardar
           </button>
           <button onClick={onMenu}>Menú</button>
-        </div>
-        <p className="status">{status}</p>
-      </aside>
-    </div>
+          <p className="status">{status}</p>
+          <div className="margin-spacer" />
+          <p className="hint">Tick: {simState?.tick ?? '...'}</p>
+        </>
+      }
+    >
+      <WorldView world={world} />
+    </WindowLayout>
   )
 }
