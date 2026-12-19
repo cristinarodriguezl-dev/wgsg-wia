@@ -5,6 +5,7 @@
 //
 // Anclajes: posición dentro de la imagen del cuerpo, de 0 a 1 (0,0 = arriba a la izquierda).
 // size: ancho del extra respecto al ancho del cuerpo.
+// noExtras: huecos de extras que ese cuerpo no admite.
 
 export const BODY_OPTIONS = [
   {
@@ -34,12 +35,16 @@ export const BODY_OPTIONS = [
   {
     id: 'serpentine',
     label: 'Serpentino',
+    // Ya tiene cola propia.
+    noExtras: ['tail'],
     src: '/creatures/bodies/serpentine.png',
     anchors: { head: { x: 0.36, y: 0.04, overrides: { ears: { scale: 0.6, y: 0.08 } } }, tail: { x: 0.08, y: 0.7, flip: true, rotate: 55 }, wings: { x: 0.52, y: 0.42 } },
   },
   {
     id: 'radial',
     label: 'Radial',
+    // Sus tentáculos no dejan sitio para una cola.
+    noExtras: ['tail'],
     src: '/creatures/bodies/radial.png',
     anchors: { head: { x: 0.5, y: 0.03 }, tail: { x: 0.76, y: 0.5 }, wings: { x: 0.5, y: 0.35 } },
   },

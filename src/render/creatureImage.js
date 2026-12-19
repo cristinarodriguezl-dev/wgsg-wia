@@ -176,6 +176,7 @@ export async function drawCreature(canvas, creature, size) {
   // Extras elegidos, con su imagen ya cargada.
   const extras = []
   for (const slot of EXTRA_SLOTS) {
+    if (body.noExtras?.includes(slot.key)) continue
     const option = slot.options.find((o) => o.id === creature.parts[slot.key])
     if (!option) continue
     const image = await loadImage(option.src)

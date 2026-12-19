@@ -8,7 +8,7 @@ import {
   TRAIT_MAX,
   TRAIT_MIN,
 } from '../data/creatureParts.js'
-import { availableExtraOptions } from '../render/creatureImage.js'
+import { availableExtraOptions, findBody } from '../render/creatureImage.js'
 import CreaturePreview from './CreaturePreview.jsx'
 import WindowLayout from './WindowLayout.jsx'
 
@@ -22,13 +22,19 @@ export default function CreatureEditor({ creature, onChange, onBack, onNext }) {
   const usedPoints = Object.values(creature.traits).reduce((sum, value) => sum + value, 0)
   const freePoints = TRAIT_BUDGET - usedPoints
   const canFinish = creature.name.trim().length > 0
-  const extraSlots = EXTRA_SLOTS.map((slot) => ({
-    ...slot,
-    options: slot.options.filter((o) => available.has(o.id + '@' + slot.key)),
-  })).filter((slot) => slot.options.length > 0)
+  const body = findBody(creature.parts.body)
+  const extraSlots = EXTRA_SLOTS.filter((slot) => !body.noExtras?.includes(slot.key))
+    .map((slot) => ({
+      ...slot,
+      options: slot.options.filter((o) => available.has(o.id + '@' + slot.key)),
+    }))
+    .filter((slot) => slot.options.length > 0)
 
   function setPart(slotKey, optionId) {
-    onChange({ ...creature, parts: { ...creature.parts, [slotKey]: optionId } })
+    const parts = { ...creature.parts, [slotKey]: optionId }
+    // Al cambiar de cuerpo se quitan los extras que ese cuerpo no admite.
+    if (slotKey === 'body') for (const key of findBody(optionId).noExtras ?? []) parts[key] = 'none'
+    onChange({ ...creature, parts })
   }
 
   function setColor(which, hex) {
