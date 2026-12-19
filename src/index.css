@@ -12,10 +12,176 @@ body {
   margin: 0;
 }
 
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
 .app {
+  padding: 16px;
+}
+
+button {
+  font: inherit;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 2px solid #b9a8e0;
+  background: #efe9ff;
+  color: inherit;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  background: #e0d6ff;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+button.primary {
+  background: #b9a8e0;
+  color: #fff;
+  border-color: #9d89d4;
+}
+
+button.primary:hover:not(:disabled) {
+  background: #a693db;
+}
+
+.hint {
+  font-size: 0.85rem;
+  color: #7a7090;
+}
+
+/* Menú principal */
+.main-menu {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin-top: 80px;
+}
+
+.main-menu h1 {
+  font-size: 2.4rem;
+  margin-bottom: 16px;
+}
+
+.main-menu button {
+  min-width: 200px;
+}
+
+/* Editores */
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 20px;
+  background: #fff;
+  border-radius: 20px;
+  border: 3px solid #e8dcc8;
+}
+
+.editor-body {
+  display: flex;
+  gap: 28px;
+  align-items: flex-start;
+}
+
+.editor-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  flex: 1;
+}
+
+.editor-actions {
+  display: flex;
+  justify-content: space-between;
+}
+
+.slider,
+.option-row,
+.name-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.slider-label {
+  font-weight: 600;
+}
+
+.slider input {
+  accent-color: #9d89d4;
+}
+
+.name-field input {
+  font: inherit;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 2px solid #e8dcc8;
+}
+
+.creature-column {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.creature-preview {
+  line-height: 0;
+}
+
+.chips,
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip.selected {
+  background: #b9a8e0;
+  color: #fff;
+}
+
+.swatch {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 2px solid #e8dcc8;
+}
+
+.swatch.selected {
+  border: 3px solid #3a3350;
+}
+
+.trait {
+  display: grid;
+  grid-template-columns: 110px 32px 24px 32px 1fr;
+  align-items: center;
+  gap: 6px;
+}
+
+.trait button {
+  padding: 2px 0;
+}
+
+.trait-value {
+  text-align: center;
+  font-weight: 600;
+}
+
+/* Pantalla de juego */
+.game-screen {
   display: flex;
   gap: 16px;
-  padding: 16px;
   align-items: flex-start;
 }
 
@@ -30,39 +196,42 @@ body {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  min-width: 220px;
+  width: 260px;
   padding: 16px;
   background: #fff;
   border-radius: 16px;
   border: 3px solid #e8dcc8;
 }
 
-.side-panel h1 {
-  margin: 0;
-  font-size: 1.3rem;
+.species-card {
+  display: flex;
+  gap: 10px;
+  align-items: center;
 }
 
-.side-panel p {
+.animal-list {
+  list-style: none;
   margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.animal-list li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.animal-list li div {
+  display: flex;
+  flex-direction: column;
 }
 
 .buttons {
   display: flex;
   gap: 8px;
-}
-
-button {
-  font: inherit;
-  padding: 6px 14px;
-  border-radius: 999px;
-  border: 2px solid #b9a8e0;
-  background: #efe9ff;
-  color: inherit;
-  cursor: pointer;
-}
-
-button:hover {
-  background: #e0d6ff;
 }
 
 .status {

@@ -3,11 +3,14 @@
 
 const TICKS_PER_SECOND = 5
 
-let state = createInitialState()
+let state = null
 let intervalId = null
 
-function createInitialState() {
+function createInitialState(world) {
   return {
+    planet: world.planet,
+    species: world.species,
+    animals: world.animals,
     tick: 0,
     population: 10,
   }
@@ -15,7 +18,7 @@ function createInitialState() {
 
 function step() {
   state.tick += 1
-  // Prueba: la población crece un poco cada 25 ticks (unos 5 segundos).
+  // Provisional hasta el paso 3: la población crece un poco cada 25 ticks (unos 5 segundos).
   if (state.tick % 25 === 0) {
     state.population += 1
   }
@@ -35,20 +38,20 @@ function stop() {
 self.onmessage = (event) => {
   const message = event.data
   switch (message.type) {
-    case 'start':
+    case 'new':
+      // Mundo recién creado en los editores.
+      state = createInitialState(message.world)
+      self.postMessage({ type: 'state', state })
+      start()
+      break
+    case 'load':
+      // Partida guardada.
+      state = message.state
+      self.postMessage({ type: 'state', state })
       start()
       break
     case 'stop':
       stop()
-      break
-    case 'load':
-      // Sustituye el estado actual por uno guardado.
-      state = { ...createInitialState(), ...message.state }
-      self.postMessage({ type: 'state', state })
-      break
-    case 'reset':
-      state = createInitialState()
-      self.postMessage({ type: 'state', state })
       break
   }
 }

@@ -21,3 +21,9 @@ export async function loadGame(slot) {
   const save = await db.get(STORE_NAME, slot)
   return save ? save.data : null
 }
+
+export async function hasSavedGame(slot) {
+  const db = await dbPromise
+  const key = await db.getKey(STORE_NAME, slot)
+  return key !== undefined
+}

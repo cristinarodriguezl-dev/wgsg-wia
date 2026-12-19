@@ -1,11 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
-import WorldView from './ui/WorldView.jsx'
-import { loadGame, saveGame } from './save/saveStore.js'
+import MainMenu from './ui/MainMenu.jsx'
+import PlanetEditor from './ui/PlanetEditor.jsx'
+import CreatureEditor from './ui/CreatureEditor.jsx'
+import GameScreen from './ui/GameScreen.jsx'
+import { DEFAULT_PLANET } from './data/planetOptions.js'
+import { DEFAULT_CREATURE } from './data/creatureParts.js'
+import { PREDEFINED_ANIMALS } from './data/animals.js'
+import { hasSavedGame, loadGame, saveGame } from './save/saveStore.js'
 
 const SAVE_SLOT = 'main'
 
 export default function App() {
   const workerRef = useRef(null)
+  const [screen, setScreen] = useState('menu')
+  const [hasSave, setHasSave] = useState(false)
+  const [planet, setPlanet] = useState(DEFAULT_PLANET)
+  const [creature, setCreature] = useState(DEFAULT_CREATURE)
+  // Lo que se dibuja: solo cambia al crear o cargar un mundo, no en cada tick.
+  const [world, setWorld] = useState(null)
   const [simState, setSimState] = useState(null)
   const [status, setStatus] = useState('')
 
@@ -18,48 +30,82 @@ export default function App() {
         setSimState(event.data.state)
       }
     }
-    worker.postMessage({ type: 'start' })
     workerRef.current = worker
+    hasSavedGame(SAVE_SLOT).then(setHasSave)
 
     return () => worker.terminate()
   }, [])
 
+  function startNewGame() {
+    setPlanet(DEFAULT_PLANET)
+    setCreature(DEFAULT_CREATURE)
+    setScreen('planet')
+  }
+
+  function createWorld() {
+    const newWorld = {
+      planet,
+      species: { ...creature, name: creature.name.trim() },
+      animals: PREDEFINED_ANIMALS,
+    }
+    setWorld(newWorld)
+    setSimState(null)
+    setStatus('')
+    workerRef.current.postMessage({ type: 'new', world: newWorld })
+    setScreen('game')
+  }
+
+  async function continueGame() {
+    const saved = await loadGame(SAVE_SLOT)
+    if (!saved) return
+    setWorld({ planet: saved.planet, species: saved.species, animals: saved.animals })
+    setSimState(saved)
+    setStatus('')
+    workerRef.current.postMessage({ type: 'load', state: saved })
+    setScreen('game')
+  }
+
   async function handleSave() {
     await saveGame(SAVE_SLOT, simState)
+    setHasSave(true)
     setStatus(`Guardado en el tick ${simState.tick}`)
   }
 
-  async function handleLoad() {
-    const saved = await loadGame(SAVE_SLOT)
-    if (!saved) {
-      setStatus('No hay ninguna partida guardada')
-      return
-    }
-    workerRef.current.postMessage({ type: 'load', state: saved })
-    setStatus(`Cargada la partida del tick ${saved.tick}`)
-  }
-
-  function handleReset() {
-    workerRef.current.postMessage({ type: 'reset' })
-    setStatus('Mundo reiniciado')
+  function goToMenu() {
+    workerRef.current.postMessage({ type: 'stop' })
+    setScreen('menu')
   }
 
   return (
     <div className="app">
-      <WorldView />
-      <aside className="side-panel">
-        <h1>Juego de dios</h1>
-        <p>Tick: {simState?.tick ?? '...'}</p>
-        <p>Población: {simState?.population ?? '...'}</p>
-        <div className="buttons">
-          <button onClick={handleSave} disabled={!simState}>
-            Guardar
-          </button>
-          <button onClick={handleLoad}>Cargar</button>
-        </div>
-        <button onClick={handleReset}>Reiniciar</button>
-        <p className="status">{status}</p>
-      </aside>
+      {screen === 'menu' && (
+        <MainMenu hasSave={hasSave} onNewGame={startNewGame} onContinue={continueGame} />
+      )}
+      {screen === 'planet' && (
+        <PlanetEditor
+          planet={planet}
+          onChange={setPlanet}
+          onBack={() => setScreen('menu')}
+          onNext={() => setScreen('creature')}
+        />
+      )}
+      {screen === 'creature' && (
+        <CreatureEditor
+          creature={creature}
+          onChange={setCreature}
+          onBack={() => setScreen('planet')}
+          onNext={createWorld}
+        />
+      )}
+      {screen === 'game' && world && (
+        <GameScreen
+          world={world}
+          simState={simState}
+          status={status}
+          onSave={handleSave}
+          onMenu={goToMenu}
+        />
+      )}
     </div>
   )
 }
