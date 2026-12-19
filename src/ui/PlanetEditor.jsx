@@ -26,12 +26,16 @@ export default function PlanetEditor({ planet, onChange, onBack, onNext }) {
           {PLANET_SLIDERS.map((slider) => (
             <label key={slider.key} className="field">
               <span className="field-label">
-                {slider.label} <span className="field-value">{planet[slider.key]}%</span>
+                {slider.label}{' '}
+                <span className="field-value">
+                  {planet[slider.key]}
+                  {slider.unit}
+                </span>
               </span>
               <input
                 type="range"
-                min="0"
-                max="100"
+                min={slider.min}
+                max={slider.max}
                 value={planet[slider.key]}
                 onChange={(event) => setValue(slider.key, event.target.value)}
               />
