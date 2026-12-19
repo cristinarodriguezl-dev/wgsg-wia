@@ -29,19 +29,24 @@ function radialGradient(id, base) {
   </radialGradient>`
 }
 
-export function buildCreatureSvg({ parts, colors }) {
+// mode:
+//   'shaded' → con degradados (vista sencilla)
+//   'flat'   → colores lisos; la luz y la textura se añaden después en creatureTexture.js
+//   'height' → formas blancas con bordes negros, para calcular el relieve de cada pieza
+export function buildCreatureSvg({ parts, colors }, mode = 'shaded') {
   // Cada SVG necesita ids propios para que sus degradados no se mezclen con los de otro.
   const p = `cr${++idCounter}-`
+  const isHeight = mode === 'height'
   const c = {
     p,
-    main: `url(#${p}main)`,
-    second: `url(#${p}second)`,
-    mainFlat: colors.main,
-    secondFlat: colors.second,
-    backFill: darken(colors.main, 0.3),
-    outline: darken(colors.main, 0.6),
-    ink: '#1f1b24',
-    iris: mixColors(colors.second, '#7a5a20', 0.55),
+    main: mode === 'shaded' ? `url(#${p}main)` : isHeight ? '#ffffff' : colors.main,
+    second: mode === 'shaded' ? `url(#${p}second)` : isHeight ? '#ffffff' : colors.second,
+    mainFlat: isHeight ? '#ffffff' : colors.main,
+    secondFlat: isHeight ? '#ffffff' : colors.second,
+    backFill: isHeight ? '#b0b0b0' : darken(colors.main, 0.3),
+    outline: isHeight ? '#000000' : darken(colors.main, 0.6),
+    ink: isHeight ? '#000000' : '#1f1b24',
+    iris: isHeight ? '#ffffff' : mixColors(colors.second, '#7a5a20', 0.55),
   }
 
   const body = pick(BODIES, parts.body, 'biped')
@@ -70,8 +75,8 @@ export function buildCreatureSvg({ parts, colors }) {
   // Orden de dibujo: lo de atrás primero.
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${CREATURE_SVG_SIZE}" height="${CREATURE_SVG_SIZE}" viewBox="0 0 160 160">
     ${defs}
-    <ellipse cx="80" cy="${shadowY}" rx="${body.floating ? 22 : 36}" ry="5" fill="#000000" opacity="${body.floating ? 0.12 : 0.22}"/>
-    ${body.glow ? `<ellipse cx="80" cy="76" rx="52" ry="58" fill="url(#${p}glow)"/>` : ''}
+    ${isHeight ? '' : `<ellipse cx="80" cy="${shadowY}" rx="${body.floating ? 22 : 36}" ry="5" fill="#000000" opacity="${body.floating ? 0.12 : 0.22}"/>`}
+    ${body.glow && !isHeight ? `<ellipse cx="80" cy="76" rx="52" ry="58" fill="url(#${p}glow)"/>` : ''}
     ${pick(WINGS, parts.wings, 'none')(body.wings, c)}
     ${pick(TAILS, parts.tail, 'none')(body.tail, c)}
     ${backLimbs.map((l) => limbDraw(l, c, c.backFill)).join('')}
@@ -88,6 +93,6 @@ export function buildCreatureSvg({ parts, colors }) {
   </svg>`
 }
 
-export function creatureSvgDataUrl(creature) {
-  return 'data:image/svg+xml;charset=utf8,' + encodeURIComponent(buildCreatureSvg(creature))
+export function creatureSvgDataUrl(creature, mode) {
+  return 'data:image/svg+xml;charset=utf8,' + encodeURIComponent(buildCreatureSvg(creature, mode))
 }

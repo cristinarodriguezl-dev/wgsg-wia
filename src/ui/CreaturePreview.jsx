@@ -1,16 +1,25 @@
-import { buildCreatureSvg, CREATURE_SVG_SIZE } from '../render/creatureSvg.js'
+import { useEffect, useRef } from 'react'
+import { drawCreature } from '../render/creatureTexture.js'
 
-// Dibuja una criatura con el mismo SVG que usa el mundo.
+// Dibuja una criatura con el mismo acabado que se usa en el mundo.
 export default function CreaturePreview({ creature, size = 120 }) {
-  const svg = buildCreatureSvg(creature).replace(
-    `width="${CREATURE_SVG_SIZE}" height="${CREATURE_SVG_SIZE}"`,
-    `width="${size}" height="${size}"`,
-  )
-  return (
-    <div
-      className="svg-preview"
-      style={{ width: size, height: size }}
-      dangerouslySetInnerHTML={{ __html: svg }}
-    />
-  )
+  const canvasRef = useRef(null)
+
+  useEffect(() => {
+    let cancelled = false
+    const offscreen = document.createElement('canvas')
+    const ratio = window.devicePixelRatio || 1
+    drawCreature(offscreen, creature, Math.round(size * ratio)).then(() => {
+      if (cancelled || !canvasRef.current) return
+      const target = canvasRef.current
+      target.width = offscreen.width
+      target.height = offscreen.height
+      target.getContext('2d').drawImage(offscreen, 0, 0)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [creature, size])
+
+  return <canvas ref={canvasRef} className="creature-canvas" style={{ width: size, height: size }} />
 }

@@ -1,3 +1,5 @@
+import { temperatureLevel } from '../data/planetOptions.js'
+
 // Genera la imagen del planeta píxel a píxel en un <canvas>, con ruido procedural:
 // relieve, costas, biomas según temperatura y vegetación, casquetes de hielo, nubes
 // y luz sobre una esfera. Se calcula una sola vez por planeta (no en cada fotograma).
@@ -14,7 +16,7 @@ function hash3(x, y, z, seed) {
 const smooth = (t) => t * t * (3 - 2 * t)
 const lerp = (a, b, t) => a + (b - a) * t
 
-function valueNoise3(x, y, z, seed) {
+export function valueNoise3(x, y, z, seed) {
   const xi = Math.floor(x)
   const yi = Math.floor(y)
   const zi = Math.floor(z)
@@ -30,7 +32,7 @@ function valueNoise3(x, y, z, seed) {
 }
 
 // Suma de varias capas de ruido (de grande a pequeño) para que parezca natural.
-function fbm(x, y, z, seed, octaves) {
+export function fbm(x, y, z, seed, octaves) {
   let total = 0
   let amplitude = 0.5
   let frequency = 1
@@ -77,9 +79,9 @@ function computeSeaLevel(planet) {
 
 // Latitud a partir de la que hay hielo (0 = ecuador, 1 = polo).
 // El borde se deforma con ruido para que el casquete no sea una línea recta.
-function iceLatitude(temperature, x, y, z, seed) {
+function iceLatitude(celsius, x, y, z, seed) {
   const edge = (fbm(x * 3 + 3, y * 3, z * 3, seed + 300, 4) - 0.5) * 0.35
-  return 0.98 - (1 - temperature / 100) * 0.62 + edge
+  return 0.98 - (1 - temperatureLevel(celsius)) * 0.62 + edge
 }
 
 // ---------- Color ----------
@@ -104,7 +106,7 @@ const COLORS = {
 }
 
 function landColor(height, moisture, latitude, planet) {
-  const temp = planet.temperature / 100 - latitude * 0.55
+  const temp = temperatureLevel(planet.temperature) - latitude * 0.55
   const green = clamp01(moisture * 0.6 + (planet.vegetation / 100) * 0.7 - 0.25)
 
   // Base según el calor: frío = tundra, templado = hierba, caluroso = desierto.

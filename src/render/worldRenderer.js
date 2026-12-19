@@ -1,8 +1,8 @@
 // Todo lo que se dibuja con PixiJS. Las texturas (planeta y criaturas) se generan
 // una sola vez a partir de SVG; después solo se mueven sprites, que es muy barato.
-import { Application, Assets, Container, Graphics, Sprite, Texture } from 'pixi.js'
+import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js'
 import { drawPlanet, getLandPoints } from './planetTexture.js'
-import { creatureSvgDataUrl } from './creatureSvg.js'
+import { drawCreature } from './creatureTexture.js'
 
 const WIDTH = 640
 const HEIGHT = 480
@@ -10,10 +10,6 @@ const PLANET_SIZE = 460
 const ZONE_RADIUS = 26
 const DOTS_PER_ZONE = 9
 const SPECIES_SIZE = 40
-
-function loadSvgTexture(url) {
-  return Assets.load({ src: url, data: { resolution: 2 } })
-}
 
 export async function createWorldRenderer(parentElement, { planet, species, animals }) {
   const app = new Application()
@@ -66,7 +62,8 @@ export async function createWorldRenderer(parentElement, { planet, species, anim
 
   // Tu especie: una sola criatura pequeña donde vive.
   const home = points[0]
-  const speciesSprite = new Sprite(await loadSvgTexture(creatureSvgDataUrl(species)))
+  const speciesCanvas = await drawCreature(document.createElement('canvas'), species, SPECIES_SIZE * 2)
+  const speciesSprite = new Sprite(Texture.from(speciesCanvas))
   speciesSprite.anchor.set(0.5, 0.92)
   speciesSprite.width = SPECIES_SIZE
   speciesSprite.height = SPECIES_SIZE
