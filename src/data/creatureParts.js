@@ -11,37 +11,37 @@ export const BODY_OPTIONS = [
     id: 'biped',
     label: 'Bípedo',
     src: '/creatures/bodies/biped.png',
-    anchors: { head: { x: 0.5, y: 0.03 }, tail: { x: 0.55, y: 0.5 }, wings: { x: 0.5, y: 0.25 } },
+    anchors: { head: { x: 0.5, y: 0.03 }, tail: { x: 0.55, y: 0.5 }, wings: { x: 0.5, y: 0.5 } },
   },
   {
     id: 'quadruped',
     label: 'Cuadrúpedo',
     src: '/creatures/bodies/quadruped.png',
-    anchors: { head: { x: 0.18, y: 0.08 }, tail: { x: 0.9, y: 0.5 }, wings: { x: 0.55, y: 0.3 } },
+    anchors: { head: { x: 0.18, y: 0.08 }, tail: { x: 0.9, y: 0.5 }, wings: { x: 0.6, y: 0.42 } },
   },
   {
     id: 'serpentine',
     label: 'Serpentino',
     src: '/creatures/bodies/serpentine.png',
-    anchors: { head: { x: 0.18, y: 0.05 }, tail: { x: 0.95, y: 0.55 }, wings: { x: 0.45, y: 0.45 } },
+    anchors: { head: { x: 0.18, y: 0.05 }, tail: { x: 0.95, y: 0.55 }, wings: { x: 0.6, y: 0.5 } },
   },
   {
     id: 'radial',
     label: 'Radial',
     src: '/creatures/bodies/radial.png',
-    anchors: { head: { x: 0.5, y: 0.03 }, tail: { x: 0.9, y: 0.4 }, wings: { x: 0.5, y: 0.2 } },
+    anchors: { head: { x: 0.5, y: 0.03 }, tail: { x: 0.9, y: 0.4 }, wings: { x: 0.5, y: 0.35 } },
   },
   {
     id: 'ethereal',
     label: 'Etéreo',
     src: '/creatures/bodies/ethereal.png',
-    anchors: { head: { x: 0.45, y: 0.05 }, tail: { x: 0.8, y: 0.75 }, wings: { x: 0.45, y: 0.35 } },
+    anchors: { head: { x: 0.45, y: 0.05 }, tail: { x: 0.8, y: 0.75 }, wings: { x: 0.5, y: 0.3 } },
   },
   {
     id: 'amorphous',
     label: 'Amorfo',
     src: '/creatures/bodies/amorphous.png',
-    anchors: { head: { x: 0.35, y: 0.08 }, tail: { x: 0.95, y: 0.8 }, wings: { x: 0.45, y: 0.3 } },
+    anchors: { head: { x: 0.35, y: 0.08 }, tail: { x: 0.95, y: 0.8 }, wings: { x: 0.5, y: 0.4 } },
   },
 ]
 
@@ -76,9 +76,9 @@ export const EXTRA_SLOTS = [
     anchor: 'wings',
     layer: 'back',
     options: [
-      { id: 'feathers', label: 'De plumas', src: '/creatures/extras/wings-feathers.png', size: 1.4 },
-      { id: 'membrane', label: 'Membrana', src: '/creatures/extras/wings-membrane.png', size: 1.4 },
-      { id: 'insect', label: 'De insecto', src: '/creatures/extras/wings-insect.png', size: 1.3 },
+      { id: 'feathers', label: 'De plumas', src: '/creatures/extras/wings-feathers.png', size: 1.5 },
+      { id: 'membrane', label: 'Membrana', src: '/creatures/extras/wings-membrane.png', size: 1.6 },
+      { id: 'insect', label: 'De insecto', src: '/creatures/extras/wings-insect.png', size: 1.4 },
     ],
   },
 ]
