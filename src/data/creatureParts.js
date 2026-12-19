@@ -18,7 +18,8 @@ export const BODY_OPTIONS = [
     label: 'Cuadrúpedo',
     src: '/creatures/bodies/quadruped.png',
     anchors: {
-      head: { x: 0.18, y: 0.08 },
+      // Cabeza vista de lado y pequeña: las orejas más juntas y algo más abajo.
+      head: { x: 0.2, y: 0.08, overrides: { ears: { scale: 0.55, y: 0.12 } } },
       tail: { x: 0.86, y: 0.42 },
       // Visto de lado: alas plegadas sobre la espalda, las dos visibles.
       // length/thickness: tamaño del ala plegada; rotate: grados (negativo = hacia arriba);
@@ -34,7 +35,7 @@ export const BODY_OPTIONS = [
     id: 'serpentine',
     label: 'Serpentino',
     src: '/creatures/bodies/serpentine.png',
-    anchors: { head: { x: 0.34, y: 0.04 }, tail: { x: 0.08, y: 0.7, flip: true, rotate: 55 }, wings: { x: 0.52, y: 0.42 } },
+    anchors: { head: { x: 0.36, y: 0.04, overrides: { ears: { scale: 0.6, y: 0.08 } } }, tail: { x: 0.08, y: 0.7, flip: true, rotate: 55 }, wings: { x: 0.52, y: 0.42 } },
   },
   {
     id: 'radial',
@@ -68,8 +69,7 @@ export const EXTRA_SLOTS = [
       { id: 'horns', label: 'Cuernos', src: '/creatures/extras/horns.png', size: 0.45 },
       { id: 'antennae', label: 'Antenas', src: '/creatures/extras/antennae.png', size: 0.4 },
       { id: 'crest', label: 'Cresta', src: '/creatures/extras/crest.png', size: 0.35 },
-      // Orejas pendientes de una imagen nueva (la primera no convenció).
-      { id: 'ears', label: 'Orejas', src: '/creatures/extras/ears.png', size: 0.45 },
+      { id: 'ears', label: 'Orejas', src: '/creatures/extras/ears.png', size: 0.8, pivot: { x: 0.5, y: 0.8 } },
     ],
   },
   {
