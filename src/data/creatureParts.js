@@ -24,9 +24,9 @@ export const BODY_OPTIONS = [
       // length/thickness: tamaño del ala plegada; rotate: grados (negativo = hacia arriba);
       // farX/farY/farRotate: desplazamiento del ala del otro lado.
       wings: {
-        x: 0.46,
-        y: 0.36,
-        fold: { length: 0.95, thickness: 0.6, rotate: 4, farX: 0.03, farY: -0.06, farRotate: -8 },
+        x: 0.55,
+        y: 0.3,
+        fold: { length: 0.95, thickness: 0.6, rotate: -14, farX: 0.04, farY: -0.04, farRotate: -10 },
       },
     },
   },

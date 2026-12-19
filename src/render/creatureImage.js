@@ -152,7 +152,8 @@ export async function drawCreature(canvas, creature, size) {
 
   // Alas plegadas (cuerpos vistos de lado): se usa la mitad derecha de la imagen, girada
   // desde la articulación para que quede tumbada sobre la espalda hacia atrás.
-  // far = el ala del otro lado (detrás del cuerpo, más oscura); si no, el ala cercana (delante).
+  // far = el ala del otro lado (más oscura y algo desplazada); si no, el ala cercana.
+  // Las dos se dibujan detrás del cuerpo, así salen de la espalda.
   const drawFoldedWing = ({ slot, option, image }, far) => {
     const base = body.anchors[slot.anchor]
     const anchor = { ...base, ...(base.overrides?.[option.id] ?? {}) }
@@ -180,9 +181,13 @@ export async function drawCreature(canvas, creature, size) {
   ctx.ellipse(size / 2, size * 0.95, bw * 0.4, size * 0.025, 0, 0, Math.PI * 2)
   ctx.fill()
 
-  backExtras.forEach((e) => (isFolded(e) ? drawFoldedWing(e, true) : drawExtra(e)))
+  // Las dos alas plegadas van detrás del cuerpo: primero la lejana, luego la cercana.
+  backExtras.forEach((e) => {
+    if (!isFolded(e)) return drawExtra(e)
+    drawFoldedWing(e, true)
+    drawFoldedWing(e, false)
+  })
   ctx.drawImage(tinted(bodyImage, bw, bh, creature.colors.main), bx, by)
-  backExtras.filter(isFolded).forEach((e) => drawFoldedWing(e, false))
   extras.filter((e) => e.slot.layer === 'front').forEach(drawExtra)
   return canvas
 }
