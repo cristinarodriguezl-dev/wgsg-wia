@@ -65,10 +65,9 @@ export async function drawCreature(canvas, creature, size) {
   ctx.clearRect(0, 0, size, size)
   if (!bodyImage) return canvas
 
-  // El cuerpo ocupa como mucho el 70% del ancho y el 80% del alto (menos si lleva alas),
-  // para dejar sitio a alas y colas.
-  const hasWings = creature.parts.wings && creature.parts.wings !== 'none'
-  const scale = Math.min((size * (hasWings ? 0.55 : 0.7)) / bodyImage.width, (size * (hasWings ? 0.7 : 0.8)) / bodyImage.height)
+  // El cuerpo siempre ocupa lo mismo (como mucho el 60% del ancho y el 75% del alto),
+  // lleve extras o no, y deja sitio alrededor para alas y colas.
+  const scale = Math.min((size * 0.6) / bodyImage.width, (size * 0.75) / bodyImage.height)
   const bw = bodyImage.width * scale
   const bh = bodyImage.height * scale
   const bx = (size - bw) / 2
