@@ -21,7 +21,10 @@ export default function GameScreen({ world, simState, status, onSave, onMenu }) 
               <li key={animal.id}>
                 <CreaturePreview creature={animal} size={52} />
                 <div>
-                  <strong>{animal.name}</strong>
+                  <strong>
+                    <span className="zone-dot" style={{ background: animal.zoneColor }} />
+                    {animal.name}
+                  </strong>
                   <span className="hint">
                     {animal.role} · {animal.diet}
                   </span>

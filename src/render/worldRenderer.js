@@ -9,9 +9,9 @@ const WIDTH = 640
 const HEIGHT = 480
 const PLANET_SIZE = 460
 const PLANET_RADIUS = (PLANET_SIZE / 220) * 100
-const SPECIES_ON_SCREEN = 6
-const ANIMALS_EACH = 2
-const CREATURE_SIZE = 58
+const ZONE_RADIUS = 26
+const DOTS_PER_ZONE = 9
+const SPECIES_SIZE = 40
 
 function loadSvgTexture(url) {
   return Assets.load({ src: url, data: { resolution: 2 } })
@@ -38,43 +38,52 @@ export async function createWorldRenderer(parentElement, { planet, species, anim
   planetSprite.height = PLANET_SIZE
   world.addChild(planetSprite)
 
-  const creatures = new Container()
-  world.addChild(creatures)
+  // Zonas de animales: puntitos de colores que se mueven un poco dentro de su zona.
+  const zones = new Container()
+  world.addChild(zones)
+  const points = getLandPoints(planet, animals.length + 1)
+  const dots = []
 
-  const groups = [
-    { look: species, count: SPECIES_ON_SCREEN, scale: 1 },
-    ...animals.map((animal) => ({ look: animal, count: ANIMALS_EACH, scale: animal.scale })),
-  ]
-  const totalCount = groups.reduce((sum, group) => sum + group.count, 0)
-  const points = getLandPoints(planet, totalCount)
-
-  let pointIndex = 0
-  for (const group of groups) {
-    const texture = await loadSvgTexture(creatureSvgDataUrl(group.look))
-    for (let i = 0; i < group.count; i++) {
-      const point = points[pointIndex++]
-      const sprite = new Sprite(texture)
-      sprite.anchor.set(0.5, 0.92)
-      sprite.width = CREATURE_SIZE * group.scale
-      sprite.height = CREATURE_SIZE * group.scale
-      sprite.position.set(point.x * PLANET_RADIUS, point.y * PLANET_RADIUS)
-      // Mirar a un lado o al otro para que no parezcan todas iguales.
-      if (pointIndex % 2 === 0) sprite.scale.x *= -1
-      sprite.baseY = sprite.y
-      sprite.phase = pointIndex * 0.9
-      creatures.addChild(sprite)
+  animals.forEach((animal, index) => {
+    const center = points[index + 1]
+    const cx = center.x * PLANET_RADIUS
+    const cy = center.y * PLANET_RADIUS
+    zones.addChild(new Graphics().circle(cx, cy, ZONE_RADIUS).fill({ color: animal.zoneColor, alpha: 0.12 }))
+    for (let i = 0; i < DOTS_PER_ZONE; i++) {
+      const angle = i * 2.39
+      const distance = ZONE_RADIUS * 0.75 * Math.sqrt((i + 0.5) / DOTS_PER_ZONE)
+      const dot = new Graphics()
+        .circle(0, 0, 3.2)
+        .fill(animal.zoneColor)
+        .stroke({ width: 1, color: '#1b1a20', alpha: 0.6 })
+      dot.homeX = cx + Math.cos(angle) * distance
+      dot.homeY = cy + Math.sin(angle) * distance
+      dot.position.set(dot.homeX, dot.homeY)
+      dot.phase = i * 1.3 + index
+      zones.addChild(dot)
+      dots.push(dot)
     }
-  }
-  // Las de abajo se dibujan delante.
-  creatures.children.sort((a, b) => a.y - b.y)
+  })
 
-  // Animación de espera: un leve balanceo, cada una a su ritmo.
+  // Tu especie: una sola criatura pequeña donde vive.
+  const home = points[0]
+  const speciesSprite = new Sprite(await loadSvgTexture(creatureSvgDataUrl(species)))
+  speciesSprite.anchor.set(0.5, 0.92)
+  speciesSprite.width = SPECIES_SIZE
+  speciesSprite.height = SPECIES_SIZE
+  speciesSprite.position.set(home.x * PLANET_RADIUS, home.y * PLANET_RADIUS)
+  world.addChild(speciesSprite)
+  const speciesBaseY = speciesSprite.y
+
+  // Movimiento suave: los puntitos deambulan cerca de su sitio y la criatura se balancea.
   let time = 0
   app.ticker.add((ticker) => {
     time += ticker.deltaMS / 1000
-    for (const sprite of creatures.children) {
-      sprite.y = sprite.baseY - Math.abs(Math.sin(time * 1.6 + sprite.phase)) * 2.5
+    for (const dot of dots) {
+      dot.x = dot.homeX + Math.sin(time * 0.7 + dot.phase) * 3
+      dot.y = dot.homeY + Math.cos(time * 0.5 + dot.phase * 1.7) * 3
     }
+    speciesSprite.y = speciesBaseY - Math.abs(Math.sin(time * 1.6)) * 2
   })
 
   parentElement.appendChild(app.canvas)
