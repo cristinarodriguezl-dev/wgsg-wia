@@ -111,6 +111,20 @@ export function buildLayout(tiles, settlement) {
       }
     }
   }
+  // Pozo y altar junto a la plaza (con su casilla de delante libre para ponerse a usarlos).
+  const spotNear = (preferred) => {
+    for (const [i, j] of [preferred, ...ring]) {
+      if (free(i, j) && free(i, j + 1)) {
+        used.add(key(i, j))
+        used.add(key(i, j + 1))
+        return { i, j }
+      }
+    }
+    return null
+  }
+  const well = spotNear([c - 2, c - 1])
+  const shrine = spotNear([c + 1, c - 3])
+
   // Casas: una casilla libre con otra libre delante de la puerta (que mira hacia abajo a la izquierda), dejando calles.
   for (const [i, j] of ring) {
     if (huts.length >= hutCount) break
@@ -131,7 +145,7 @@ export function buildLayout(tiles, settlement) {
       cells.forEach(([a, b]) => used.add(key(a, b)))
     }
   }
-  return { huts, fields, used, center: { i: c, j: c } }
+  return { huts, fields, well, shrine, used, center: { i: c, j: c } }
 }
 
 // ---------- Dibujo ----------
@@ -717,6 +731,150 @@ function drawHouse(ctx, x, y, variant, random) {
   ctx.moveTo(...rA)
   ctx.lineTo(...rB)
   ctx.stroke()
+}
+
+// Pozo y altar: cada uno en su canvas (como las casas) para ordenarlos con los habitantes.
+export const PROP_CANVAS = 40
+export const PROP_ANCHOR_Y = 32
+
+export function drawWellCanvas() {
+  const canvas = document.createElement('canvas')
+  canvas.width = PROP_CANVAS * 2
+  canvas.height = PROP_CANVAS * 2
+  const ctx = canvas.getContext('2d')
+  ctx.scale(2, 2)
+  const x = PROP_CANVAS / 2
+  const y = PROP_ANCHOR_Y
+  const r = 7
+  ctx.fillStyle = 'rgba(10, 15, 5, 0.3)'
+  ctx.beginPath()
+  ctx.ellipse(x + 3, y + 1, r * 1.4, r * 0.6, 0, 0, Math.PI * 2)
+  ctx.fill()
+  // Brocal de piedra (cilindro).
+  const stone = ctx.createLinearGradient(x - r, 0, x + r, 0)
+  stone.addColorStop(0, '#b8ae9c')
+  stone.addColorStop(1, '#6a6255')
+  ctx.fillStyle = stone
+  ctx.beginPath()
+  ctx.ellipse(x, y, r, r * 0.5, 0, 0, Math.PI)
+  ctx.lineTo(x - r, y - 5)
+  ctx.ellipse(x, y - 5, r, r * 0.5, 0, Math.PI, 0, true)
+  ctx.closePath()
+  ctx.fill()
+  ctx.strokeStyle = 'rgba(60, 50, 40, 0.5)'
+  ctx.lineWidth = 0.6
+  for (let k = 1; k < 3; k++) {
+    ctx.beginPath()
+    ctx.ellipse(x, y - 5 + k * 1.8, r, r * 0.5, 0, 0, Math.PI)
+    ctx.stroke()
+  }
+  // Agua oscura dentro.
+  ctx.fillStyle = '#9a917f'
+  ctx.beginPath()
+  ctx.ellipse(x, y - 5, r, r * 0.5, 0, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.fillStyle = '#2c4250'
+  ctx.beginPath()
+  ctx.ellipse(x, y - 5, r * 0.75, r * 0.36, 0, 0, Math.PI * 2)
+  ctx.fill()
+  // Postes y tejadillo.
+  ctx.strokeStyle = '#5a412c'
+  ctx.lineWidth = 1.4
+  ctx.beginPath()
+  ctx.moveTo(x - r + 1, y - 4)
+  ctx.lineTo(x - r + 1, y - 18)
+  ctx.moveTo(x + r - 1, y - 4)
+  ctx.lineTo(x + r - 1, y - 18)
+  ctx.moveTo(x - r + 1, y - 15)
+  ctx.lineTo(x + r - 1, y - 15)
+  ctx.stroke()
+  const roof = ctx.createLinearGradient(x - r, y - 24, x + r, y - 16)
+  roof.addColorStop(0, '#e0c88d')
+  roof.addColorStop(1, '#8a6a3e')
+  ctx.fillStyle = roof
+  ctx.beginPath()
+  ctx.moveTo(x, y - 25)
+  ctx.lineTo(x + r + 3, y - 17)
+  ctx.lineTo(x - r - 3, y - 17)
+  ctx.closePath()
+  ctx.fill()
+  // Cubo colgando.
+  ctx.strokeStyle = 'rgba(60, 45, 30, 0.8)'
+  ctx.lineWidth = 0.5
+  ctx.beginPath()
+  ctx.moveTo(x, y - 15)
+  ctx.lineTo(x, y - 10)
+  ctx.stroke()
+  ctx.fillStyle = '#6e5034'
+  ctx.fillRect(x - 1.5, y - 10, 3, 2.5)
+  return canvas
+}
+
+export function drawShrineCanvas() {
+  const canvas = document.createElement('canvas')
+  canvas.width = PROP_CANVAS * 2
+  canvas.height = PROP_CANVAS * 2
+  const ctx = canvas.getContext('2d')
+  ctx.scale(2, 2)
+  const x = PROP_CANVAS / 2
+  const y = PROP_ANCHOR_Y
+  ctx.fillStyle = 'rgba(10, 15, 5, 0.3)'
+  ctx.beginPath()
+  ctx.ellipse(x + 3, y + 1, 11, 4, 0, 0, Math.PI * 2)
+  ctx.fill()
+  // Base de piedras planas.
+  const base = ctx.createLinearGradient(x - 9, 0, x + 9, 0)
+  base.addColorStop(0, '#bdb4a2')
+  base.addColorStop(1, '#6d6558')
+  ctx.fillStyle = base
+  ctx.beginPath()
+  ctx.ellipse(x, y, 9, 3.5, 0, 0, Math.PI)
+  ctx.lineTo(x - 9, y - 3)
+  ctx.ellipse(x, y - 3, 9, 3.5, 0, Math.PI, 0, true)
+  ctx.closePath()
+  ctx.fill()
+  ctx.fillStyle = '#c9c0ad'
+  ctx.beginPath()
+  ctx.ellipse(x, y - 3, 9, 3.5, 0, 0, Math.PI * 2)
+  ctx.fill()
+  // Piedra alta con un símbolo grabado y una luz suave (el vínculo con el dios).
+  const stone = ctx.createLinearGradient(x - 4, 0, x + 4, 0)
+  stone.addColorStop(0, '#d0c8b6')
+  stone.addColorStop(1, '#7a7264')
+  ctx.fillStyle = stone
+  ctx.beginPath()
+  ctx.moveTo(x - 4, y - 3)
+  ctx.lineTo(x - 3.5, y - 18)
+  ctx.quadraticCurveTo(x, y - 23, x + 3.5, y - 18)
+  ctx.lineTo(x + 4, y - 3)
+  ctx.closePath()
+  ctx.fill()
+  const glow = ctx.createRadialGradient(x, y - 13, 0, x, y - 13, 9)
+  glow.addColorStop(0, 'rgba(255, 225, 150, 0.55)')
+  glow.addColorStop(1, 'rgba(255, 225, 150, 0)')
+  ctx.fillStyle = glow
+  ctx.beginPath()
+  ctx.arc(x, y - 13, 9, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.strokeStyle = 'rgba(120, 85, 40, 0.9)'
+  ctx.lineWidth = 0.8
+  ctx.beginPath()
+  ctx.arc(x, y - 13, 2, 0, Math.PI * 2)
+  ctx.moveTo(x, y - 17)
+  ctx.lineTo(x, y - 9)
+  ctx.stroke()
+  // Ofrendas: dos velas y unas flores.
+  ctx.fillStyle = '#efe6d2'
+  ctx.fillRect(x - 7, y - 6, 1.4, 3)
+  ctx.fillRect(x + 6, y - 6, 1.4, 3)
+  ctx.fillStyle = '#ffc46b'
+  ctx.fillRect(x - 6.8, y - 7.2, 1, 1.2)
+  ctx.fillRect(x + 6.2, y - 7.2, 1, 1.2)
+  ctx.fillStyle = '#c98a9a'
+  ctx.fillRect(x - 2, y - 2.5, 1.3, 1.3)
+  ctx.fillStyle = '#d9b84f'
+  ctx.fillRect(x + 1, y - 2, 1.3, 1.3)
+  return canvas
 }
 
 function drawCampfire(ctx, center) {

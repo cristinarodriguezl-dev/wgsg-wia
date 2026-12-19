@@ -1,7 +1,7 @@
 // Vista de un asentamiento desde arriba en diagonal, al estilo de los juegos de construir ciudades:
 // el terreno y las chozas pintados en un canvas grande, y encima los habitantes yendo de un
 // sitio a otro. Se puede arrastrar para mirar alrededor.
-import { Application, Container, Sprite, Text, Texture } from 'pixi.js'
+import { Application, Container, Sprite, Texture } from 'pixi.js'
 import { drawCreature } from './creatureImage.js'
 import {
   buildLayout,
@@ -10,6 +10,8 @@ import {
   CANVAS_W,
   drawBuildings,
   drawHutCanvas,
+  drawShrineCanvas,
+  drawWellCanvas,
   drawTerrain,
   HUT_ANCHOR_X,
   HUT_ANCHOR_Y,
@@ -17,13 +19,16 @@ import {
   HUT_CANVAS_W,
   HUT_VARIANTS,
   MAP_SIZE,
+  PROP_ANCHOR_Y,
+  PROP_CANVAS,
   tileToScreen,
 } from './settlementScene.js'
 import { findPath } from './pathfinding.js'
 
 const VIEW_W = 640
 const VIEW_H = 480
-const MAX_VISIBLE = 40
+// Solo se ven unos pocos habitantes, cada uno con una tarea (no deambulan).
+const MAX_VISIBLE = 8
 const WALKER_SIZE = 22
 
 export async function createSettlementRenderer(parentElement, { settlement, species, planet, nearbyAnimals }) {
@@ -70,6 +75,8 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
   // Casas: cada una es un sprite aparte, ordenado por profundidad junto a los habitantes,
   // así tapa a quien pasa por detrás.
   const hutTextures = Array.from({ length: HUT_VARIANTS }, (_, v) => Texture.from(drawHutCanvas(v)))
+  const wellTexture = Texture.from(drawWellCanvas())
+  const shrineTexture = Texture.from(drawShrineCanvas())
   let hutSprites = []
   let blocked = new Uint8Array(MAP_SIZE * MAP_SIZE)
   function placeHuts() {
@@ -90,6 +97,19 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
       actors.addChild(sprite)
       return sprite
     })
+    for (const [spot, texture] of [[layout.well, wellTexture], [layout.shrine, shrineTexture]]) {
+      if (!spot) continue
+      blocked[spot.j * MAP_SIZE + spot.i] = 1
+      const sprite = new Sprite(texture)
+      sprite.width = PROP_CANVAS
+      sprite.height = PROP_CANVAS
+      sprite.anchor.set(0.5, PROP_ANCHOR_Y / PROP_CANVAS)
+      const p = tileToScreen(spot.i, spot.j)
+      sprite.position.set(p.x, p.y)
+      sprite.zIndex = p.y
+      actors.addChild(sprite)
+      hutSprites.push(sprite)
+    }
   }
   placeHuts()
 
@@ -99,30 +119,90 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
     return ri >= 0 && rj >= 0 && ri < MAP_SIZE && rj < MAP_SIZE && !blocked[rj * MAP_SIZE + ri]
   }
 
-  // Sitios a los que van los habitantes: la puerta de una choza, un campo o la plaza.
-  function villagerTarget() {
-    const roll = Math.random()
-    if (roll < 0.4 && layout.huts.length) {
-      const h = layout.huts[Math.floor(Math.random() * layout.huts.length)]
-      return { i: h.i, j: h.j + 1, enter: true }
-    }
-    if (roll < 0.7 && layout.fields.length) {
-      const f = layout.fields[Math.floor(Math.random() * layout.fields.length)]
-      return { i: f.i + Math.random() * 1.6 - 0.3, j: f.j + Math.random() * 1.6 - 0.3 }
-    }
-    return { i: layout.center.i + (Math.random() - 0.5) * 2.4, j: layout.center.j + (Math.random() - 0.5) * 2.4 }
+  // ---------- Tareas de los habitantes ----------
+  // Cada habitante visible tiene un papel. Su "guion" devuelve el siguiente paso:
+  // ir a un sitio, quedarse un rato (con una postura) o meterse en casa.
+  const randomHut = () => layout.huts[Math.floor(Math.random() * layout.huts.length)]
+  const door = (h) => ({ i: h.i, j: h.j + 1 })
+  const front = (spot) => ({ i: spot.i, j: spot.j + 1 })
+  const firePlace = (k) => {
+    const angle = (k / 3) * Math.PI * 2 + 0.6
+    return { i: layout.center.i + Math.cos(angle) * 1.1, j: layout.center.j + Math.sin(angle) * 1.1 }
+  }
+  const lookAt = (target) => ({ lookI: target.i, lookJ: target.j })
+
+  // Va a casa, entra y se queda dentro un rato.
+  const goHome = function* () {
+    if (!layout.huts.length) return
+    yield { goto: door(randomHut()) }
+    yield { hide: 3 + Math.random() * 6 }
   }
 
-  function makeWalker(texture, size, start, pickTarget, speed) {
+  const ROLES = {
+    // Sentado junto a la hoguera, mirando al fuego.
+    fire: (k) =>
+      function* () {
+        const spot = firePlace(k)
+        yield { place: spot }
+        for (;;) yield { wait: 30, pose: 'sit', ...lookAt(layout.center) }
+      },
+    // Sale de casa, saca agua del pozo y vuelve.
+    water: () =>
+      function* () {
+        for (;;) {
+          yield* goHome()
+          if (layout.well) {
+            yield { goto: front(layout.well) }
+            yield { wait: 3 + Math.random() * 2, pose: 'work', ...lookAt(layout.well) }
+          }
+        }
+      },
+    // Va al altar a rezar.
+    pray: () =>
+      function* () {
+        for (;;) {
+          yield* goHome()
+          if (layout.shrine) {
+            yield { goto: front(layout.shrine) }
+            yield { wait: 6 + Math.random() * 6, pose: 'pray', ...lookAt(layout.shrine) }
+          }
+        }
+      },
+    // Trabaja un rato en un campo.
+    field: () =>
+      function* () {
+        for (;;) {
+          yield* goHome()
+          if (layout.fields.length) {
+            const f = layout.fields[Math.floor(Math.random() * layout.fields.length)]
+            yield { goto: { i: f.i + 0.2 + Math.random() * 0.6, j: f.j + 0.2 + Math.random() * 0.6 } }
+            yield { wait: 8 + Math.random() * 6, pose: 'work' }
+          }
+        }
+      },
+    // Se acerca un momento a la hoguera y vuelve a otra casa.
+    visit: () =>
+      function* () {
+        for (;;) {
+          yield* goHome()
+          yield { goto: { i: layout.center.i + 1.6, j: layout.center.j + 0.4 } }
+          yield { wait: 4 + Math.random() * 3, pose: 'idle', ...lookAt(layout.center) }
+        }
+      },
+  }
+  // Orden en que aparecen según crece la población (como mucho MAX_VISIBLE).
+  const ROLE_ORDER = [ROLES.fire(0), ROLES.water(), ROLES.fire(1), ROLES.field(), ROLES.pray(), ROLES.fire(2), ROLES.visit(), ROLES.field()]
+
+  function makeWalker(texture, size, start, script, speed) {
     const sprite = new Sprite(texture)
     sprite.anchor.set(0.5, 0.92)
-    sprite.width = size
-    sprite.height = size
+    sprite.baseSize = size
     sprite.tile = { ...start }
-    sprite.pickTarget = pickTarget
+    sprite.script = script()
     sprite.speed = speed
     sprite.path = null
-    sprite.wait = Math.random() * 3
+    sprite.wait = 0
+    sprite.pose = 'idle'
     sprite.phase = Math.random() * 10
     actors.addChild(sprite)
     return sprite
@@ -131,7 +211,10 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
   const speciesTexture = Texture.from(await drawCreature(document.createElement('canvas'), species, WALKER_SIZE * 3))
   const villagers = []
   function setVisibleCount(count) {
-    while (villagers.length < count) villagers.push(makeWalker(speciesTexture, WALKER_SIZE, villagerTarget(), villagerTarget, 1.1))
+    while (villagers.length < count) {
+      const start = layout.huts.length ? door(randomHut()) : { ...layout.center, i: layout.center.i + 1 }
+      villagers.push(makeWalker(speciesTexture, WALKER_SIZE, start, ROLE_ORDER[villagers.length], 1.1))
+    }
     while (villagers.length > count) actors.removeChild(villagers.pop())
   }
 
@@ -143,20 +226,18 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
     const angle = Math.random() * Math.PI * 2
     const home = { i: MAP_SIZE / 2 + Math.cos(angle) * (predator ? 20 : 13), j: MAP_SIZE / 2 + Math.sin(angle) * (predator ? 20 : 13) }
     const pick = () => ({ i: home.i + (Math.random() - 0.5) * 6, j: home.j + (Math.random() - 0.5) * 6 })
-    for (let n = 0; n < (predator ? 1 : 4); n++) animals.push(makeWalker(texture, WALKER_SIZE * (predator ? 1.1 : 1), pick(), pick, predator ? 0.9 : 0.6))
+    // Los animales sí pastan de un sitio a otro, despacio.
+    const graze = function* () {
+      for (;;) {
+        yield { goto: pick() }
+        yield { wait: 2 + Math.random() * 5, pose: 'idle' }
+      }
+    }
+    for (let n = 0; n < (predator ? 1 : 4); n++) animals.push(makeWalker(texture, WALKER_SIZE * (predator ? 1.1 : 1), pick(), graze, predator ? 0.9 : 0.6))
   }
-
-  const extraLabel = new Text({
-    text: '',
-    style: { fill: '#f4ecd8', fontSize: 14, fontFamily: 'Georgia, serif', dropShadow: { color: '#000', blur: 3, distance: 1, alpha: 0.8 } },
-  })
-  extraLabel.anchor.set(1, 1)
-  extraLabel.position.set(VIEW_W - 12, VIEW_H - 10)
-  app.stage.addChild(extraLabel)
 
   function update(next) {
     setVisibleCount(Math.min(next.population, MAX_VISIBLE))
-    extraLabel.text = next.population > MAX_VISIBLE ? `y ${next.population - MAX_VISIBLE} más` : ''
     // Si ahora caben más (o menos) chozas o campos, se vuelve a pintar el lugar.
     const nextLayout = buildLayout(tiles, next)
     if (nextLayout.huts.length !== layout.huts.length || nextLayout.fields.length !== layout.fields.length) {
@@ -168,26 +249,33 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
   }
   update(settlement)
 
-  // Cada uno elige un destino, va por un camino que rodea casas y agua, se para un rato
-  // (o entra en casa y desaparece) y vuelve a empezar.
+  // Avanza el guion de cada uno: andar por el camino, esperar con su postura o estar en casa.
+  function nextStep(walker) {
+    const step = walker.script.next().value
+    if (!step) {
+      walker.wait = 1
+      return
+    }
+    walker.visible = !step.hide
+    walker.pose = step.pose ?? 'idle'
+    walker.look = step.lookI !== undefined ? { i: step.lookI, j: step.lookJ } : null
+    if (step.place) {
+      walker.tile = { ...step.place }
+      walker.wait = 0.01
+    } else if (step.goto) {
+      const path = isWalkable(step.goto.i, step.goto.j) ? findPath(walker.tile, step.goto, isWalkable, MAP_SIZE) : null
+      if (path) walker.path = path
+      else walker.wait = 1
+    } else {
+      walker.wait = step.wait ?? step.hide ?? 1
+    }
+  }
+
   app.ticker.add((ticker) => {
     const dt = Math.min(0.1, ticker.deltaMS / 1000)
     for (const walker of [...villagers, ...animals]) {
       walker.phase += dt
-      if (walker.wait > 0) {
-        walker.wait -= dt
-        if (walker.wait <= 0) {
-          walker.visible = true
-          const target = walker.pickTarget()
-          const path = isWalkable(target.i, target.j) ? findPath(walker.tile, target, isWalkable, MAP_SIZE) : null
-          if (path) {
-            walker.path = path
-            walker.enter = target.enter
-          } else {
-            walker.wait = 0.5
-          }
-        }
-      } else if (walker.path) {
+      if (walker.path) {
         const next = walker.path[0]
         const di = next.i - walker.tile.i
         const dj = next.j - walker.tile.j
@@ -197,23 +285,38 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
           walker.tile.i = next.i
           walker.tile.j = next.j
           walker.path.shift()
-          if (!walker.path.length) {
-            walker.path = null
-            // Al llegar a la puerta de una casa, entra un rato.
-            if (walker.enter) walker.visible = false
-            walker.wait = walker.enter ? 3 + Math.random() * 6 : 1 + Math.random() * 4
-          }
+          if (!walker.path.length) walker.path = null
         } else {
           walker.tile.i += (di / d) * step
           walker.tile.j += (dj / d) * step
           // En pantalla, avanzar en i va a la derecha y avanzar en j a la izquierda.
           if (Math.abs(di - dj) > 0.01) walker.facing = di - dj > 0 ? 1 : -1
         }
+      } else if (walker.wait > 0) {
+        walker.wait -= dt
+      } else {
+        nextStep(walker)
+      }
+      if (walker.look && !walker.path) {
+        const di = walker.look.i - walker.tile.i
+        const dj = walker.look.j - walker.tile.j
+        if (Math.abs(di - dj) > 0.05) walker.facing = di - dj > 0 ? 1 : -1
       }
       const p = tileToScreen(walker.tile.i, walker.tile.j)
-      const hop = walker.path ? Math.abs(Math.sin(walker.phase * 8)) * 2 : 0
-      walker.position.set(p.x, p.y - hop)
-      // Las imágenes miran a la izquierda: se voltean al andar hacia la derecha.
+      // Posturas: andar da saltitos; trabajar, un vaivén rápido; rezar, inclinarse despacio; sentado, más bajito.
+      let lift = 0
+      let squash = 1
+      let tilt = 0
+      if (walker.path) lift = Math.abs(Math.sin(walker.phase * 8)) * 2
+      else if (walker.pose === 'work') lift = Math.abs(Math.sin(walker.phase * 5)) * 1.2
+      else if (walker.pose === 'pray') tilt = (0.15 + Math.sin(walker.phase * 1.5) * 0.12) * (walker.facing === 1 ? 1 : -1)
+      else if (walker.pose === 'sit') squash = 0.88 + Math.sin(walker.phase * 1.2) * 0.01
+      walker.position.set(p.x, p.y - lift)
+      walker.rotation = tilt
+      const size = walker.baseSize ?? WALKER_SIZE
+      walker.height = size * squash
+      walker.width = size
+      // Las imágenes miran a la izquierda: se voltean al mirar a la derecha.
       walker.scale.x = Math.abs(walker.scale.x) * (walker.facing === 1 ? -1 : 1)
       walker.zIndex = p.y + 0.5
     }
