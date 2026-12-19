@@ -17,13 +17,13 @@ export const BODY_OPTIONS = [
     id: 'quadruped',
     label: 'Cuadrúpedo',
     src: '/creatures/bodies/quadruped.png',
-    anchors: { head: { x: 0.18, y: 0.08 }, tail: { x: 0.9, y: 0.5 }, wings: { x: 0.6, y: 0.42 } },
+    anchors: { head: { x: 0.18, y: 0.08 }, tail: { x: 0.9, y: 0.5 }, wings: { x: 0.47, y: 0.33 } },
   },
   {
     id: 'serpentine',
     label: 'Serpentino',
     src: '/creatures/bodies/serpentine.png',
-    anchors: { head: { x: 0.18, y: 0.05 }, tail: { x: 0.95, y: 0.55 }, wings: { x: 0.6, y: 0.5 } },
+    anchors: { head: { x: 0.18, y: 0.05 }, tail: { x: 0.95, y: 0.55 }, wings: { x: 0.52, y: 0.42 } },
   },
   {
     id: 'radial',
