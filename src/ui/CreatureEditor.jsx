@@ -1,22 +1,31 @@
+import { useEffect, useState } from 'react'
 import {
+  BODY_OPTIONS,
   CREATURE_COLORS,
-  PART_SLOTS,
+  EXTRA_SLOTS,
   TRAITS,
   TRAIT_BUDGET,
   TRAIT_MAX,
   TRAIT_MIN,
 } from '../data/creatureParts.js'
+import { availableExtraOptions } from '../render/creatureImage.js'
 import CreaturePreview from './CreaturePreview.jsx'
 import WindowLayout from './WindowLayout.jsx'
 
-// Cuerpo, ojos, extremidades, boca y cabeza a la izquierda; cola, alas y patrón a la derecha.
-const LEFT_SLOTS = PART_SLOTS.slice(0, 5)
-const RIGHT_SLOTS = PART_SLOTS.slice(5)
-
 export default function CreatureEditor({ creature, onChange, onBack, onNext }) {
+  // Extras cuya imagen existe; los demás no se enseñan.
+  const [available, setAvailable] = useState(new Set())
+  useEffect(() => {
+    availableExtraOptions().then(setAvailable)
+  }, [])
+
   const usedPoints = Object.values(creature.traits).reduce((sum, value) => sum + value, 0)
   const freePoints = TRAIT_BUDGET - usedPoints
   const canFinish = creature.name.trim().length > 0
+  const extraSlots = EXTRA_SLOTS.map((slot) => ({
+    ...slot,
+    options: slot.options.filter((o) => available.has(o.id + '@' + slot.key)),
+  })).filter((slot) => slot.options.length > 0)
 
   function setPart(slotKey, optionId) {
     onChange({ ...creature, parts: { ...creature.parts, [slotKey]: optionId } })
@@ -33,19 +42,20 @@ export default function CreatureEditor({ creature, onChange, onBack, onNext }) {
     onChange({ ...creature, traits: { ...creature.traits, [key]: next } })
   }
 
-  function renderSlot(slot) {
+  function renderSwatches(which, label) {
     return (
-      <div key={slot.key} className="field">
-        <span className="field-label">{slot.label}</span>
-        <div className="chips">
-          {slot.options.map((option) => (
+      <div className="field">
+        <span className="field-label">{label}</span>
+        <div className="swatches">
+          {CREATURE_COLORS.map((color) => (
             <button
-              key={option.id}
-              className={creature.parts[slot.key] === option.id ? 'chip selected' : 'chip'}
-              onClick={() => setPart(slot.key, option.id)}
-            >
-              {option.label}
-            </button>
+              key={color.id}
+              title={color.label}
+              aria-label={color.label}
+              className={`swatch ${color.hex ? '' : 'swatch-original'} ${creature.colors[which] === color.hex ? 'selected' : ''}`}
+              style={color.hex ? { background: color.hex } : undefined}
+              onClick={() => setColor(which, color.hex)}
+            />
           ))}
         </div>
       </div>
@@ -58,7 +68,39 @@ export default function CreatureEditor({ creature, onChange, onBack, onNext }) {
       sceneClass="scene-ground"
       left={
         <>
-          {LEFT_SLOTS.map(renderSlot)}
+          <div className="field">
+            <span className="field-label">Cuerpo</span>
+            <div className="body-grid">
+              {BODY_OPTIONS.map((body) => (
+                <button
+                  key={body.id}
+                  className={creature.parts.body === body.id ? 'body-option selected' : 'body-option'}
+                  onClick={() => setPart('body', body.id)}
+                >
+                  <img src={body.src} alt="" />
+                  <span>{body.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {extraSlots.map((slot) => (
+            <div key={slot.key} className="field">
+              <span className="field-label">{slot.label}</span>
+              <div className="chips">
+                {[{ id: 'none', label: 'Nada' }, ...slot.options].map((option) => (
+                  <button
+                    key={option.id}
+                    className={(creature.parts[slot.key] ?? 'none') === option.id ? 'chip selected' : 'chip'}
+                    onClick={() => setPart(slot.key, option.id)}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+
           <div className="margin-spacer" />
           <button onClick={onBack}>Atrás</button>
         </>
@@ -76,28 +118,8 @@ export default function CreatureEditor({ creature, onChange, onBack, onNext }) {
             />
           </label>
 
-          {[
-            { which: 'main', label: 'Color principal' },
-            { which: 'second', label: 'Color secundario' },
-          ].map(({ which, label }) => (
-            <div key={which} className="field">
-              <span className="field-label">{label}</span>
-              <div className="swatches">
-                {CREATURE_COLORS.map((color) => (
-                  <button
-                    key={color.id}
-                    title={color.label}
-                    aria-label={color.label}
-                    className={creature.colors[which] === color.hex ? 'swatch selected' : 'swatch'}
-                    style={{ background: color.hex }}
-                    onClick={() => setColor(which, color.hex)}
-                  />
-                ))}
-              </div>
-            </div>
-          ))}
-
-          {RIGHT_SLOTS.map(renderSlot)}
+          {renderSwatches('main', 'Color')}
+          {extraSlots.length > 0 && renderSwatches('second', 'Color de los extras')}
 
           <div className="field">
             <span className="field-label">
@@ -125,7 +147,7 @@ export default function CreatureEditor({ creature, onChange, onBack, onNext }) {
         </>
       }
     >
-      <CreaturePreview creature={creature} size={380} />
+      <CreaturePreview creature={creature} size={420} />
     </WindowLayout>
   )
 }

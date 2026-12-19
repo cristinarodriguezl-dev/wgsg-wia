@@ -1,112 +1,102 @@
-// Opciones del editor de criatura. El dibujo de cada pieza está en render/creatureModel.js.
-// Las partes con required: true no se pueden quitar.
+// Opciones del editor de criatura. Cada cuerpo es una imagen completa y los extras
+// (cabeza, cola, alas) son imágenes sueltas que se colocan encima en sus "anclajes".
+// Las imágenes están en public/creatures/. Una opción cuya imagen todavía no existe
+// no se muestra en el editor, así que basta con añadir el archivo para que aparezca.
+//
+// Anclajes: posición dentro de la imagen del cuerpo, de 0 a 1 (0,0 = arriba a la izquierda).
+// size: ancho del extra respecto al ancho del cuerpo.
 
-export const PART_SLOTS = [
+export const BODY_OPTIONS = [
   {
-    key: 'body',
-    label: 'Cuerpo',
-    required: true,
-    options: [
-      { id: 'biped', label: 'Bípedo' },
-      { id: 'quadruped', label: 'Cuadrúpedo' },
-      { id: 'serpentine', label: 'Serpentino' },
-      { id: 'radial', label: 'Radial' },
-      { id: 'ethereal', label: 'Etéreo' },
-      { id: 'amorphous', label: 'Amorfo' },
-    ],
+    id: 'biped',
+    label: 'Bípedo',
+    src: '/creatures/bodies/biped.png',
+    anchors: { head: { x: 0.5, y: 0.03 }, tail: { x: 0.55, y: 0.5 }, wings: { x: 0.5, y: 0.25 } },
   },
   {
-    key: 'eyes',
-    label: 'Ojos',
-    required: true,
-    options: [
-      { id: 'round', label: 'Redondos' },
-      { id: 'almond', label: 'Rasgados' },
-      { id: 'cyclops', label: 'Un ojo' },
-      { id: 'stalk', label: 'De caracol' },
-      { id: 'spider', label: 'De araña' },
-      { id: 'compound', label: 'Compuestos' },
-    ],
+    id: 'quadruped',
+    label: 'Cuadrúpedo',
+    src: '/creatures/bodies/quadruped.png',
+    anchors: { head: { x: 0.18, y: 0.08 }, tail: { x: 0.9, y: 0.5 }, wings: { x: 0.55, y: 0.3 } },
   },
   {
-    key: 'limbs',
-    label: 'Extremidades',
-    required: true,
-    options: [
-      { id: 'legs', label: 'Piernas' },
-      { id: 'claws', label: 'Garras' },
-      { id: 'insect', label: 'De insecto' },
-      { id: 'tentacles', label: 'Tentáculos' },
-      { id: 'fins', label: 'Aletas' },
-    ],
+    id: 'serpentine',
+    label: 'Serpentino',
+    src: '/creatures/bodies/serpentine.png',
+    anchors: { head: { x: 0.18, y: 0.05 }, tail: { x: 0.95, y: 0.55 }, wings: { x: 0.45, y: 0.45 } },
   },
   {
-    key: 'mouth',
-    label: 'Boca',
-    options: [
-      { id: 'none', label: 'Ninguna' },
-      { id: 'line', label: 'Sencilla' },
-      { id: 'beak', label: 'Pico' },
-      { id: 'fangs', label: 'Colmillos' },
-      { id: 'mandibles', label: 'Mandíbulas' },
-    ],
+    id: 'radial',
+    label: 'Radial',
+    src: '/creatures/bodies/radial.png',
+    anchors: { head: { x: 0.5, y: 0.03 }, tail: { x: 0.9, y: 0.4 }, wings: { x: 0.5, y: 0.2 } },
   },
+  {
+    id: 'ethereal',
+    label: 'Etéreo',
+    src: '/creatures/bodies/ethereal.png',
+    anchors: { head: { x: 0.45, y: 0.05 }, tail: { x: 0.8, y: 0.75 }, wings: { x: 0.45, y: 0.35 } },
+  },
+  {
+    id: 'amorphous',
+    label: 'Amorfo',
+    src: '/creatures/bodies/amorphous.png',
+    anchors: { head: { x: 0.35, y: 0.08 }, tail: { x: 0.95, y: 0.8 }, wings: { x: 0.45, y: 0.3 } },
+  },
+]
+
+// Extras opcionales. layer: 'back' se dibuja detrás del cuerpo, 'front' delante.
+export const EXTRA_SLOTS = [
   {
     key: 'head',
     label: 'Cabeza',
+    anchor: 'head',
+    layer: 'front',
     options: [
-      { id: 'none', label: 'Nada' },
-      { id: 'ears', label: 'Orejas' },
-      { id: 'horns', label: 'Cuernos' },
-      { id: 'antennae', label: 'Antenas' },
-      { id: 'crest', label: 'Cresta' },
+      { id: 'horns', label: 'Cuernos', src: '/creatures/extras/horns.png', size: 0.45 },
+      { id: 'antennae', label: 'Antenas', src: '/creatures/extras/antennae.png', size: 0.4 },
+      { id: 'crest', label: 'Cresta', src: '/creatures/extras/crest.png', size: 0.35 },
+      { id: 'ears', label: 'Orejas', src: '/creatures/extras/ears.png', size: 0.45 },
     ],
   },
   {
     key: 'tail',
     label: 'Cola',
+    anchor: 'tail',
+    layer: 'back',
     options: [
-      { id: 'none', label: 'Ninguna' },
-      { id: 'short', label: 'Corta' },
-      { id: 'long', label: 'Larga' },
-      { id: 'fin', label: 'De pez' },
+      { id: 'short', label: 'Corta', src: '/creatures/extras/tail-short.png', size: 0.3 },
+      { id: 'long', label: 'Larga', src: '/creatures/extras/tail-long.png', size: 0.55 },
+      { id: 'fin', label: 'De pez', src: '/creatures/extras/tail-fin.png', size: 0.45 },
     ],
   },
   {
     key: 'wings',
     label: 'Alas',
+    anchor: 'wings',
+    layer: 'back',
     options: [
-      { id: 'none', label: 'Ninguna' },
-      { id: 'feathers', label: 'De plumas' },
-      { id: 'membrane', label: 'Membrana' },
-      { id: 'insect', label: 'De insecto' },
-    ],
-  },
-  {
-    key: 'pattern',
-    label: 'Patrón',
-    options: [
-      { id: 'none', label: 'Liso' },
-      { id: 'spots', label: 'Manchas' },
-      { id: 'stripes', label: 'Rayas' },
+      { id: 'feathers', label: 'De plumas', src: '/creatures/extras/wings-feathers.png', size: 1.4 },
+      { id: 'membrane', label: 'Membrana', src: '/creatures/extras/wings-membrane.png', size: 1.4 },
+      { id: 'insect', label: 'De insecto', src: '/creatures/extras/wings-insect.png', size: 1.3 },
     ],
   },
 ]
 
-// Colores que se pueden elegir para la criatura.
+// Colores para teñir la criatura. "Original" deja los colores de la imagen.
 export const CREATURE_COLORS = [
+  { id: 'original', label: 'Original', hex: null },
   { id: 'sand', label: 'Arena', hex: '#d8c3a0' },
   { id: 'ochre', label: 'Ocre', hex: '#c9973f' },
   { id: 'terracotta', label: 'Terracota', hex: '#b8613f' },
-  { id: 'rust', label: 'Óxido', hex: '#8e3b2c' },
-  { id: 'olive', label: 'Oliva', hex: '#7d8a4a' },
-  { id: 'moss', label: 'Musgo', hex: '#4f6b45' },
-  { id: 'teal', label: 'Turquesa', hex: '#3f8a86' },
-  { id: 'deep-blue', label: 'Azul profundo', hex: '#34507a' },
-  { id: 'plum', label: 'Ciruela', hex: '#6b3f63' },
-  { id: 'slate', label: 'Pizarra', hex: '#66707d' },
-  { id: 'charcoal', label: 'Carbón', hex: '#34343c' },
-  { id: 'bone', label: 'Hueso', hex: '#ebe3d2' },
+  { id: 'rose', label: 'Rosa empolvado', hex: '#c98f8f' },
+  { id: 'olive', label: 'Oliva', hex: '#8f9a5a' },
+  { id: 'sage', label: 'Salvia', hex: '#9db39a' },
+  { id: 'teal', label: 'Turquesa', hex: '#4f9a96' },
+  { id: 'slate-blue', label: 'Azul pizarra', hex: '#6b84a8' },
+  { id: 'lilac', label: 'Lila', hex: '#a58fbf' },
+  { id: 'slate', label: 'Gris', hex: '#8a919b' },
+  { id: 'cream', label: 'Crema', hex: '#efe6d2' },
 ]
 
 // Rasgos con presupuesto de puntos: subir uno obliga a bajar otro.
@@ -122,16 +112,7 @@ export const TRAIT_BUDGET = 9
 
 export const DEFAULT_CREATURE = {
   name: '',
-  parts: {
-    body: 'biped',
-    eyes: 'round',
-    limbs: 'legs',
-    mouth: 'line',
-    head: 'none',
-    tail: 'none',
-    wings: 'none',
-    pattern: 'none',
-  },
-  colors: { main: '#b8613f', second: '#ebe3d2' },
+  parts: { body: 'biped', head: 'none', tail: 'none', wings: 'none' },
+  colors: { main: null, second: null },
   traits: { intelligence: 3, sociability: 3, strength: 3 },
 }

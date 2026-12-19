@@ -1,5 +1,6 @@
 // Animales predefinidos del ecosistema (no inteligentes).
-// Usan las mismas piezas que el editor de criatura.
+// De momento usan las imágenes de cuerpo del editor teñidas; cuando haya imágenes
+// propias de cada animal, basta con cambiar "parts.body" por su imagen.
 
 export const PREDEFINED_ANIMALS = [
   {
@@ -10,18 +11,8 @@ export const PREDEFINED_ANIMALS = [
     zoneColor: '#f2d16b',
     diet: 'Herbívoro',
     description: 'Pasta en manadas y huye al menor ruido.',
-    parts: {
-      body: 'quadruped',
-      eyes: 'round',
-      limbs: 'legs',
-      mouth: 'none',
-      head: 'horns',
-      tail: 'short',
-      wings: 'none',
-      pattern: 'spots',
-    },
-    colors: { main: '#c9973f', second: '#ebe3d2' },
-    scale: 0.85,
+    parts: { body: 'quadruped', head: 'none', tail: 'none', wings: 'none' },
+    colors: { main: '#c9973f', second: null },
   },
   {
     id: 'stalker',
@@ -30,18 +21,8 @@ export const PREDEFINED_ANIMALS = [
     zoneColor: '#e0553d',
     diet: 'Carnívoro',
     description: 'Caza de noche. Mejor no acercarse a su territorio.',
-    parts: {
-      body: 'quadruped',
-      eyes: 'almond',
-      limbs: 'claws',
-      mouth: 'fangs',
-      head: 'ears',
-      tail: 'long',
-      wings: 'none',
-      pattern: 'stripes',
-    },
-    colors: { main: '#66707d', second: '#34343c' },
-    scale: 1,
+    parts: { body: 'serpentine', head: 'none', tail: 'none', wings: 'none' },
+    colors: { main: '#8a919b', second: null },
   },
   {
     id: 'lantern',
@@ -50,17 +31,7 @@ export const PREDEFINED_ANIMALS = [
     zoneColor: '#6fd6e8',
     diet: 'Omnívoro',
     description: 'Flota cerca de las aldeas y brilla un poco al anochecer.',
-    parts: {
-      body: 'radial',
-      eyes: 'stalk',
-      limbs: 'tentacles',
-      mouth: 'none',
-      head: 'none',
-      tail: 'none',
-      wings: 'none',
-      pattern: 'none',
-    },
-    colors: { main: '#3f8a86', second: '#ebe3d2' },
-    scale: 0.7,
+    parts: { body: 'radial', head: 'none', tail: 'none', wings: 'none' },
+    colors: { main: '#4f9a96', second: null },
   },
 ]

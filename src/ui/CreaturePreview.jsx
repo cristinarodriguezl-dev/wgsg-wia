@@ -1,16 +1,24 @@
 import { useEffect, useRef } from 'react'
-import { drawCreature } from '../render/creatureTexture.js'
+import { drawCreature } from '../render/creatureImage.js'
 
-// Dibuja una criatura con el mismo acabado que se usa en el mundo.
+// Dibuja una criatura igual que en el mundo.
 export default function CreaturePreview({ creature, size = 120 }) {
   const canvasRef = useRef(null)
 
   useEffect(() => {
+    let cancelled = false
     const ratio = window.devicePixelRatio || 1
-    const frame = requestAnimationFrame(() => {
-      if (canvasRef.current) drawCreature(canvasRef.current, creature, Math.round(size * ratio))
+    const offscreen = document.createElement('canvas')
+    drawCreature(offscreen, creature, Math.round(size * ratio)).then(() => {
+      const target = canvasRef.current
+      if (cancelled || !target) return
+      target.width = offscreen.width
+      target.height = offscreen.height
+      target.getContext('2d').drawImage(offscreen, 0, 0)
     })
-    return () => cancelAnimationFrame(frame)
+    return () => {
+      cancelled = true
+    }
   }, [creature, size])
 
   return <canvas ref={canvasRef} className="creature-canvas" style={{ width: size, height: size }} />

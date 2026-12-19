@@ -192,8 +192,8 @@ input[type='range'] {
 
 .scene-ground {
   background:
-    radial-gradient(ellipse 45% 12% at 50% 84%, #6e6553 0 60%, transparent 62%),
-    linear-gradient(#27303f, #4a4a48 62%, #5c5648 62.2%, #3c3830);
+    radial-gradient(ellipse 45% 12% at 50% 88%, #9c9282 0 60%, transparent 62%),
+    linear-gradient(#cdd6dc, #e4e0d6 62%, #d6cfc0 62.2%, #bfb6a4);
 }
 
 .world-view,
@@ -252,6 +252,41 @@ input[type='range'] {
     0 2px 0 #17151b,
     inset 0 1px 0 rgba(255, 255, 255, 0.3),
     inset 0 -6px 8px rgba(0, 0, 0, 0.25);
+}
+
+.swatch-original {
+  background: conic-gradient(#c98f8f, #9db39a, #6b84a8, #c9973f, #c98f8f);
+}
+
+.body-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.body-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 4px;
+  font-size: 0.8rem;
+}
+
+.body-option img {
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+}
+
+.body-option.selected {
+  background: linear-gradient(#2a2730, #35313b);
+  border-color: var(--accent);
+  color: var(--accent);
+  transform: translateY(2px);
+  box-shadow:
+    0 1px 0 #17151b,
+    inset 0 2px 4px rgba(0, 0, 0, 0.5);
 }
 
 .swatch.selected {

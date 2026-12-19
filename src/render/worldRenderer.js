@@ -2,14 +2,14 @@
 // una sola vez a partir de SVG; después solo se mueven sprites, que es muy barato.
 import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js'
 import { drawPlanet, getLandPoints } from './planetTexture.js'
-import { drawCreature } from './creatureTexture.js'
+import { drawCreature } from './creatureImage.js'
 
 const WIDTH = 640
 const HEIGHT = 480
 const PLANET_SIZE = 460
 const ZONE_RADIUS = 26
 const DOTS_PER_ZONE = 9
-const SPECIES_SIZE = 40
+const SPECIES_SIZE = 46
 
 export async function createWorldRenderer(parentElement, { planet, species, animals }) {
   const app = new Application()
@@ -62,7 +62,7 @@ export async function createWorldRenderer(parentElement, { planet, species, anim
 
   // Tu especie: una sola criatura pequeña donde vive.
   const home = points[0]
-  const speciesCanvas = drawCreature(document.createElement('canvas'), species, SPECIES_SIZE * 2)
+  const speciesCanvas = await drawCreature(document.createElement('canvas'), species, SPECIES_SIZE * 2)
   const speciesSprite = new Sprite(Texture.from(speciesCanvas))
   speciesSprite.anchor.set(0.5, 0.92)
   speciesSprite.width = SPECIES_SIZE
