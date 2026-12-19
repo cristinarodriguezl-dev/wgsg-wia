@@ -90,18 +90,19 @@ const clamp = (v) => Math.max(0, Math.min(1, v))
 // La fertilidad depende de la humedad, la vegetación elegida y lo templado del clima.
 export function terrainAt(planet, x, y, seaLevel = computeSeaLevel(planet)) {
   const seed = planet.seed ?? 1
-  if (x * x + y * y >= 1) return { land: false, fertility: 0 }
+  if (x * x + y * y >= 1) return { land: false, fertility: 0, height: 0, temp: 0 }
   const point = spherePoint(x, y)
   const h = elevationAt(...point, seed)
   const iceLat = iceLatitude(planet.temperature, ...point, seed)
   const land = h > seaLevel + 0.01 && Math.abs(y) < iceLat - 0.05
-  if (!land) return { land: false, fertility: 0 }
   const temp = temperatureLevel(planet.temperature) - Math.abs(y) * 0.55
+  if (!land) return { land: false, fertility: 0, height: 0, temp }
   const mildness = 1 - Math.abs(temp - 0.5) * 1.6
   const moisture = moistureAt(...point, seed)
   const height = clamp(((h - seaLevel) / (1 - seaLevel)) * 1.8)
   const fertility = clamp(0.15 + moisture * 0.45 + (planet.vegetation / 100) * 0.4 + mildness * 0.25 - Math.max(0, height - 0.55) * 1.5 - 0.25)
-  return { land: true, fertility }
+  // height: altura sobre el mar (0 a 1); temp: calor de 0 (frío) a 1 (calor).
+  return { land: true, fertility, height, temp }
 }
 
 // Puntos sobre tierra firme (sin hielo) bien separados entre sí, para colocar zonas.

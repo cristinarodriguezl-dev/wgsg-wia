@@ -1,96 +1,125 @@
-// Vista de cerca de un asentamiento: el fondo pintado y los habitantes paseando.
-// Se dibujan como mucho MAX_VISIBLE criaturas; el resto se indica con un número.
+// Vista de un asentamiento desde arriba en diagonal, al estilo de los juegos de construir ciudades:
+// el terreno y las chozas pintados en un canvas grande, y encima los habitantes yendo de un
+// sitio a otro. Se puede arrastrar para mirar alrededor.
 import { Application, Container, Sprite, Text, Texture } from 'pixi.js'
 import { drawCreature } from './creatureImage.js'
-import { drawSettlementScene, HORIZON, SCENE_HEIGHT, SCENE_WIDTH } from './settlementScene.js'
+import { buildLayout, buildTerrain, CANVAS_H, CANVAS_W, drawSettlementScene, MAP_SIZE, tileToScreen } from './settlementScene.js'
 
-const MAX_VISIBLE = 24
-const CREATURE_SIZE = 64
-const WALK_TOP = 285
-const WALK_BOTTOM = 455
-
-// Tamaño según la profundidad: lo de lejos se ve más pequeño.
-const depthScale = (y) => 0.6 + ((y - HORIZON) / (SCENE_HEIGHT - HORIZON)) * 0.6
+const VIEW_W = 640
+const VIEW_H = 480
+const MAX_VISIBLE = 40
+const WALKER_SIZE = 22
 
 export async function createSettlementRenderer(parentElement, { settlement, species, planet, nearbyAnimals }) {
   const app = new Application()
-  await app.init({ width: SCENE_WIDTH, height: SCENE_HEIGHT, background: '#1b1a20', antialias: true })
+  await app.init({ width: VIEW_W, height: VIEW_H, background: '#16141b', antialias: true })
 
-  const backgroundCanvas = document.createElement('canvas')
-  const background = new Sprite(Texture.from(drawSettlementScene(backgroundCanvas, settlement, planet)))
-  app.stage.addChild(background)
-  let currentStage = settlement.stage
-
+  const tiles = buildTerrain(settlement, planet)
+  let layout = buildLayout(tiles, settlement)
+  const map = new Container()
+  app.stage.addChild(map)
+  const background = new Sprite(Texture.from(drawSettlementScene(document.createElement('canvas'), tiles, layout, settlement, planet)))
+  map.addChild(background)
   const actors = new Container()
   actors.sortableChildren = true
-  app.stage.addChild(actors)
+  map.addChild(actors)
 
-  const speciesTexture = Texture.from(await drawCreature(document.createElement('canvas'), species, CREATURE_SIZE * 2))
-  const random = Math.random
+  // La vista empieza centrada en la plaza.
+  const plaza = tileToScreen(layout.center.i, layout.center.j)
+  const clampMap = () => {
+    map.x = Math.min(0, Math.max(VIEW_W - CANVAS_W, map.x))
+    map.y = Math.min(0, Math.max(VIEW_H - CANVAS_H, map.y))
+  }
+  map.position.set(VIEW_W / 2 - plaza.x, VIEW_H / 2 - plaza.y)
+  clampMap()
 
-  function makeWalker(texture, area, speed) {
+  // Arrastrar para mover la vista.
+  app.stage.eventMode = 'static'
+  app.stage.hitArea = app.screen
+  let drag = null
+  app.stage.on('pointerdown', (e) => (drag = { x: e.global.x - map.x, y: e.global.y - map.y }))
+  app.stage.on('pointerup', () => (drag = null))
+  app.stage.on('pointerupoutside', () => (drag = null))
+  app.stage.on('pointermove', (e) => {
+    if (!drag) return
+    map.position.set(e.global.x - drag.x, e.global.y - drag.y)
+    clampMap()
+  })
+  app.canvas.style.cursor = 'grab'
+
+  const isWalkable = (i, j) => {
+    const t = tiles[Math.round(j) * MAP_SIZE + Math.round(i)]
+    return t && t.type !== 'water' && t.type !== 'ice' && t.type !== 'rock'
+  }
+
+  // Sitios a los que van los habitantes: la puerta de una choza, un campo o la plaza.
+  function villagerTarget() {
+    const roll = Math.random()
+    if (roll < 0.4 && layout.huts.length) {
+      const h = layout.huts[Math.floor(Math.random() * layout.huts.length)]
+      return { i: h.i + 1, j: h.j + 1 }
+    }
+    if (roll < 0.7 && layout.fields.length) {
+      const f = layout.fields[Math.floor(Math.random() * layout.fields.length)]
+      return { i: f.i + Math.random() * 1.6 - 0.3, j: f.j + Math.random() * 1.6 - 0.3 }
+    }
+    return { i: layout.center.i + (Math.random() - 0.5) * 2.4, j: layout.center.j + (Math.random() - 0.5) * 2.4 }
+  }
+
+  function makeWalker(texture, size, start, pickTarget, speed) {
     const sprite = new Sprite(texture)
-    sprite.anchor.set(0.5, 0.95)
-    sprite.area = area
+    sprite.anchor.set(0.5, 0.92)
+    sprite.width = size
+    sprite.height = size
+    sprite.tile = { ...start }
+    sprite.pickTarget = pickTarget
     sprite.speed = speed
-    sprite.position.set(area.left + random() * (area.right - area.left), area.top + random() * (area.bottom - area.top))
     sprite.target = null
-    sprite.wait = random() * 3
-    sprite.phase = random() * 10
-    sprite.baseSize = CREATURE_SIZE
+    sprite.wait = Math.random() * 3
+    sprite.phase = Math.random() * 10
+    actors.addChild(sprite)
     return sprite
   }
 
+  const speciesTexture = Texture.from(await drawCreature(document.createElement('canvas'), species, WALKER_SIZE * 3))
   const villagers = []
-  const villagerArea = { left: 40, right: SCENE_WIDTH - 40, top: WALK_TOP, bottom: WALK_BOTTOM }
-
   function setVisibleCount(count) {
-    while (villagers.length < count) {
-      const walker = makeWalker(speciesTexture, villagerArea, 28)
-      villagers.push(walker)
-      actors.addChild(walker)
-    }
+    while (villagers.length < count) villagers.push(makeWalker(speciesTexture, WALKER_SIZE, villagerTarget(), villagerTarget, 1.1))
     while (villagers.length > count) actors.removeChild(villagers.pop())
   }
 
-  // Animales cercanos: un par de presas pastando a un lado y, si hay, un depredador al acecho a lo lejos.
+  // Animales cercanos: presas pastando lejos de las chozas y algún depredador en el borde.
   const animals = []
   for (const { animal, role } of nearbyAnimals) {
-    const texture = Texture.from(await drawCreature(document.createElement('canvas'), animal, CREATURE_SIZE * 2))
-    const isPredator = role === 'Depredador'
-    const area = isPredator
-      ? { left: 20, right: 160, top: HORIZON + 15, bottom: HORIZON + 45 }
-      : { left: SCENE_WIDTH - 190, right: SCENE_WIDTH - 30, top: HORIZON + 30, bottom: HORIZON + 95 }
-    const count = isPredator ? 1 : 2
-    for (let i = 0; i < count; i++) {
-      const walker = makeWalker(texture, area, isPredator ? 14 : 10)
-      walker.baseSize = CREATURE_SIZE * (isPredator ? 0.9 : 0.8)
-      animals.push(walker)
-      actors.addChild(walker)
-    }
+    const texture = Texture.from(await drawCreature(document.createElement('canvas'), animal, WALKER_SIZE * 3))
+    const predator = role === 'Depredador'
+    const angle = Math.random() * Math.PI * 2
+    const home = { i: MAP_SIZE / 2 + Math.cos(angle) * (predator ? 20 : 13), j: MAP_SIZE / 2 + Math.sin(angle) * (predator ? 20 : 13) }
+    const pick = () => ({ i: home.i + (Math.random() - 0.5) * 6, j: home.j + (Math.random() - 0.5) * 6 })
+    for (let n = 0; n < (predator ? 1 : 4); n++) animals.push(makeWalker(texture, WALKER_SIZE * (predator ? 1.1 : 1), pick(), pick, predator ? 0.9 : 0.6))
   }
 
   const extraLabel = new Text({
     text: '',
-    style: { fill: '#f4ecd8', fontSize: 15, fontFamily: 'Georgia, serif', dropShadow: { color: '#000', blur: 3, distance: 1, alpha: 0.7 } },
+    style: { fill: '#f4ecd8', fontSize: 14, fontFamily: 'Georgia, serif', dropShadow: { color: '#000', blur: 3, distance: 1, alpha: 0.8 } },
   })
   extraLabel.anchor.set(1, 1)
-  extraLabel.position.set(SCENE_WIDTH - 14, SCENE_HEIGHT - 10)
+  extraLabel.position.set(VIEW_W - 12, VIEW_H - 10)
   app.stage.addChild(extraLabel)
 
   function update(next) {
-    const visible = Math.min(next.population, MAX_VISIBLE)
-    setVisibleCount(visible)
+    setVisibleCount(Math.min(next.population, MAX_VISIBLE))
     extraLabel.text = next.population > MAX_VISIBLE ? `y ${next.population - MAX_VISIBLE} más` : ''
-    if (next.stage !== currentStage) {
-      currentStage = next.stage
+    // Si ahora caben más (o menos) chozas o campos, se vuelve a pintar el lugar.
+    const nextLayout = buildLayout(tiles, next)
+    if (nextLayout.huts.length !== layout.huts.length || nextLayout.fields.length !== layout.fields.length) {
+      layout = nextLayout
       background.texture.destroy(true)
-      background.texture = Texture.from(drawSettlementScene(document.createElement('canvas'), next, planet))
+      background.texture = Texture.from(drawSettlementScene(document.createElement('canvas'), tiles, layout, next, planet))
     }
   }
   update(settlement)
 
-  // Cada criatura elige un sitio, va andando dando saltitos, se para un rato y vuelve a empezar.
   app.ticker.add((ticker) => {
     const dt = Math.min(0.1, ticker.deltaMS / 1000)
     for (const walker of [...villagers, ...animals]) {
@@ -98,31 +127,31 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
       if (walker.wait > 0) {
         walker.wait -= dt
         if (walker.wait <= 0) {
-          const a = walker.area
-          walker.target = { x: a.left + random() * (a.right - a.left), y: a.top + random() * (a.bottom - a.top) }
+          const target = walker.pickTarget()
+          walker.target = isWalkable(target.i, target.j) ? target : null
+          if (!walker.target) walker.wait = 0.5
         }
       } else if (walker.target) {
-        const dx = walker.target.x - walker.x
-        const dy = walker.target.y - walker.y
-        const d = Math.hypot(dx, dy)
-        const step = walker.speed * depthScale(walker.y) * dt
+        const di = walker.target.i - walker.tile.i
+        const dj = walker.target.j - walker.tile.j
+        const d = Math.hypot(di, dj)
+        const step = walker.speed * dt
         if (d <= step) {
           walker.target = null
-          walker.wait = 1 + random() * 4
+          walker.wait = 1 + Math.random() * 4
         } else {
-          walker.x += (dx / d) * step
-          walker.y += (dy / d) * step
-          walker.facing = dx < 0 ? -1 : 1
+          walker.tile.i += (di / d) * step
+          walker.tile.j += (dj / d) * step
+          // En pantalla, avanzar en i va a la derecha y avanzar en j a la izquierda.
+          walker.facing = di - dj > 0 ? 1 : -1
         }
       }
-      const size = walker.baseSize * depthScale(walker.y)
-      const hop = walker.target ? Math.abs(Math.sin(walker.phase * 7)) * size * 0.06 : 0
-      walker.width = size
-      walker.height = size
+      const p = tileToScreen(walker.tile.i, walker.tile.j)
+      const hop = walker.target ? Math.abs(Math.sin(walker.phase * 8)) * 2 : 0
+      walker.position.set(p.x, p.y - hop)
       // Las imágenes miran a la izquierda: se voltean al andar hacia la derecha.
       walker.scale.x = Math.abs(walker.scale.x) * (walker.facing === 1 ? -1 : 1)
-      walker.pivot.y = hop / Math.abs(walker.scale.y)
-      walker.zIndex = walker.y
+      walker.zIndex = p.y
     }
   })
 
