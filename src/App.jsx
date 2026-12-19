@@ -37,7 +37,7 @@ export default function App() {
   }, [])
 
   function startNewGame() {
-    setPlanet(DEFAULT_PLANET)
+    setPlanet({ ...DEFAULT_PLANET, seed: Math.floor(Math.random() * 1000000) })
     setCreature(DEFAULT_CREATURE)
     setScreen('planet')
   }

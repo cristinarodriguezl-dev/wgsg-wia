@@ -1,12 +1,15 @@
-import { buildPlanetSvg } from '../render/planetSvg.js'
+import { useEffect, useRef } from 'react'
+import { drawPlanet } from '../render/planetTexture.js'
 
-// Vista previa del planeta con el mismo SVG que usa el mundo.
+// Vista previa del planeta: el mismo dibujo que se usa en el mundo.
+// Mientras se mueve una barra, solo se redibuja una vez por fotograma.
 export default function PlanetPreview({ planet, size = 320 }) {
-  return (
-    <div
-      className="svg-preview"
-      style={{ width: size, height: size }}
-      dangerouslySetInnerHTML={{ __html: buildPlanetSvg(planet, size) }}
-    />
-  )
+  const canvasRef = useRef(null)
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => drawPlanet(canvasRef.current, planet, size))
+    return () => cancelAnimationFrame(frame)
+  }, [planet, size])
+
+  return <canvas ref={canvasRef} width={size} height={size} className="planet-canvas" />
 }

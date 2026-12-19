@@ -197,7 +197,8 @@ input[type='range'] {
 }
 
 .world-view,
-.svg-preview {
+.svg-preview,
+.planet-canvas {
   line-height: 0;
 }
 

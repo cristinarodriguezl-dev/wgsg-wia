@@ -1,14 +1,12 @@
 // Todo lo que se dibuja con PixiJS. Las texturas (planeta y criaturas) se generan
 // una sola vez a partir de SVG; después solo se mueven sprites, que es muy barato.
-import { Application, Assets, Container, Graphics, Sprite } from 'pixi.js'
-import { getLandPoints } from './planetLook.js'
-import { planetSvgDataUrl } from './planetSvg.js'
+import { Application, Assets, Container, Graphics, Sprite, Texture } from 'pixi.js'
+import { drawPlanet, getLandPoints } from './planetTexture.js'
 import { creatureSvgDataUrl } from './creatureSvg.js'
 
 const WIDTH = 640
 const HEIGHT = 480
 const PLANET_SIZE = 460
-const PLANET_RADIUS = (PLANET_SIZE / 220) * 100
 const ZONE_RADIUS = 26
 const DOTS_PER_ZONE = 9
 const SPECIES_SIZE = 40
@@ -32,10 +30,11 @@ export async function createWorldRenderer(parentElement, { planet, species, anim
   world.position.set(WIDTH / 2, HEIGHT / 2)
   app.stage.addChild(world)
 
-  const planetSprite = new Sprite(await loadSvgTexture(planetSvgDataUrl(planet, PLANET_SIZE)))
+  // El planeta se pinta una vez en un canvas y se usa como textura.
+  const planetCanvas = document.createElement('canvas')
+  const { radius: PLANET_RADIUS } = drawPlanet(planetCanvas, planet, PLANET_SIZE)
+  const planetSprite = new Sprite(Texture.from(planetCanvas))
   planetSprite.anchor.set(0.5)
-  planetSprite.width = PLANET_SIZE
-  planetSprite.height = PLANET_SIZE
   world.addChild(planetSprite)
 
   // Zonas de animales: puntitos de colores que se mueven un poco dentro de su zona.

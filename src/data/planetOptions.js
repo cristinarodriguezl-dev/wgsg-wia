@@ -34,6 +34,8 @@ export const DEFAULT_PLANET = {
   water: 50,
   temperature: 50,
   vegetation: 50,
+  // Semilla del terreno: el mismo número da siempre los mismos continentes.
+  seed: 1,
 }
 
 export function getSliderEffect(slider, value) {
