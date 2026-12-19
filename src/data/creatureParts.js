@@ -17,7 +17,19 @@ export const BODY_OPTIONS = [
     id: 'quadruped',
     label: 'Cuadrúpedo',
     src: '/creatures/bodies/quadruped.png',
-    anchors: { head: { x: 0.18, y: 0.08 }, tail: { x: 0.9, y: 0.5 }, wings: { x: 0.6, y: 0.27, squash: 0.5, rotate: -10, scale: 1.3 } },
+    anchors: {
+      head: { x: 0.18, y: 0.08 },
+      tail: { x: 0.9, y: 0.5 },
+      wings: {
+        x: 0.6,
+        y: 0.27,
+        squash: 0.5,
+        rotate: -10,
+        scale: 1.3,
+        // El centro de las alas de insecto tiene que quedar oculto tras la espalda.
+        overrides: { insect: { x: 0.62, y: 0.4 } },
+      },
+    },
   },
   {
     id: 'serpentine',

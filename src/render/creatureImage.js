@@ -83,7 +83,9 @@ export async function drawCreature(canvas, creature, size) {
   }
 
   const drawExtra = ({ slot, option, image }) => {
-    const anchor = body.anchors[slot.anchor]
+    // Un cuerpo puede ajustar el anclaje para un extra concreto (overrides).
+    const base = body.anchors[slot.anchor]
+    const anchor = { ...base, ...(base.overrides?.[option.id] ?? {}) }
     const w = bw * option.size * (anchor.scale ?? 1)
     const h = (image.height / image.width) * w
     // Opcional en el anclaje: scale (tamaño), squash (estrechar en horizontal, para cuerpos vistos de lado)
