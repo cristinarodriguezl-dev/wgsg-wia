@@ -85,11 +85,16 @@ export async function drawCreature(canvas, creature, size) {
 
   const drawExtra = ({ slot, option, image }) => {
     const anchor = body.anchors[slot.anchor]
-    const w = bw * option.size
+    const w = bw * option.size * (anchor.scale ?? 1)
     const h = (image.height / image.width) * w
-    const x = bx + anchor.x * bw - w / 2
-    const y = by + anchor.y * bh - h / 2
-    ctx.drawImage(tinted(image, w, h, creature.colors.second ?? creature.colors.main), x, y)
+    // Opcional en el anclaje: scale (tamaño), squash (estrechar en horizontal, para cuerpos vistos de lado)
+    // y rotate (girar en grados).
+    ctx.save()
+    ctx.translate(bx + anchor.x * bw, by + anchor.y * bh)
+    ctx.rotate(((anchor.rotate ?? 0) * Math.PI) / 180)
+    ctx.scale(anchor.squash ?? 1, 1)
+    ctx.drawImage(tinted(image, w, h, creature.colors.second ?? creature.colors.main), -w / 2, -h / 2)
+    ctx.restore()
   }
 
   // Sombra en el suelo.
