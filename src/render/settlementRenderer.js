@@ -165,6 +165,10 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
           if (layout.shrine) {
             yield { goto: front(layout.shrine) }
             yield { wait: 6 + Math.random() * 6, pose: 'pray', ...lookAt(layout.shrine) }
+          } else {
+            // Sin altar todavía: se acerca a charlar junto a la hoguera.
+            yield { goto: { i: layout.center.i - 0.4, j: layout.center.j + 1.6 } }
+            yield { wait: 4 + Math.random() * 3, pose: 'idle', ...lookAt(layout.center) }
           }
         }
       },

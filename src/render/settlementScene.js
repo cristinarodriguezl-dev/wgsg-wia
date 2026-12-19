@@ -123,7 +123,8 @@ export function buildLayout(tiles, settlement) {
     return null
   }
   const well = spotNear([c - 2, c - 1])
-  const shrine = spotNear([c + 1, c - 3])
+  // El altar solo aparece cuando la especie ya conoce al jugador (paso 4: relación con el dios).
+  const shrine = settlement.knowsGod ? spotNear([c + 1, c - 3]) : null
 
   // Casas: una casilla libre con otra libre delante de la puerta (que mira hacia abajo a la izquierda), dejando calles.
   for (const [i, j] of ring) {
