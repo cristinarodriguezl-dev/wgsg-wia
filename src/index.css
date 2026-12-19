@@ -1,0 +1,72 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #3a3350;
+  background: #fdf6ec;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+.app {
+  display: flex;
+  gap: 16px;
+  padding: 16px;
+  align-items: flex-start;
+}
+
+.world-view {
+  border-radius: 16px;
+  overflow: hidden;
+  border: 3px solid #e8dcc8;
+  line-height: 0;
+}
+
+.side-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 220px;
+  padding: 16px;
+  background: #fff;
+  border-radius: 16px;
+  border: 3px solid #e8dcc8;
+}
+
+.side-panel h1 {
+  margin: 0;
+  font-size: 1.3rem;
+}
+
+.side-panel p {
+  margin: 0;
+}
+
+.buttons {
+  display: flex;
+  gap: 8px;
+}
+
+button {
+  font: inherit;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 2px solid #b9a8e0;
+  background: #efe9ff;
+  color: inherit;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #e0d6ff;
+}
+
+.status {
+  font-size: 0.9rem;
+  color: #7a7090;
+  min-height: 1.2em;
+}
