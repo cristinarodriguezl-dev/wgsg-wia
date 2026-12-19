@@ -11,8 +11,8 @@ export const PREDEFINED_ANIMALS = [
     zoneColor: '#f2d16b',
     diet: 'Herbívoro',
     description: 'Pasta en manadas y huye al menor ruido.',
-    parts: { body: 'quadruped', head: 'none', tail: 'none', wings: 'none' },
-    colors: { main: '#c9973f', second: null },
+    parts: { body: 'quadruped', variant: 'none' },
+    colors: { main: '#c9973f' },
   },
   {
     id: 'stalker',
@@ -22,8 +22,8 @@ export const PREDEFINED_ANIMALS = [
     zoneColor: '#e0553d',
     diet: 'Carnívoro',
     description: 'Caza de noche. Mejor no acercarse a su territorio.',
-    parts: { body: 'serpentine', head: 'none', tail: 'none', wings: 'none' },
-    colors: { main: '#8a919b', second: null },
+    parts: { body: 'serpentine', variant: 'none' },
+    colors: { main: '#8a919b' },
   },
   {
     id: 'lantern',
@@ -33,7 +33,7 @@ export const PREDEFINED_ANIMALS = [
     zoneColor: '#6fd6e8',
     diet: 'Omnívoro',
     description: 'Flota cerca de las aldeas y brilla un poco al anochecer.',
-    parts: { body: 'radial', head: 'none', tail: 'none', wings: 'none' },
-    colors: { main: '#4f9a96', second: null },
+    parts: { body: 'radial', variant: 'none' },
+    colors: { main: '#4f9a96' },
   },
 ]
