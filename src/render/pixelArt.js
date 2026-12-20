@@ -426,66 +426,16 @@ export const DEFAULT_SPECIES_COLOR = '#a9c79a'
 
 // Devuelve la miniatura de una criatura (la especie del jugador o un animal), su tamaño en el mapa
 // y dónde quedan los pies (anchorY, de 0 a 1).
-// Piezas en miniatura: unos pocos píxeles encima de la cabeza o detrás del cuerpo.
-// Para cada cuerpo: columnas de la cabeza (x0, x1) y puntos de la espalda y de atrás (en sus filas).
-const MINI_ANCHORS = {
-  biped: { x0: 2, x1: 5, back: [7, 4], rear: [7, 6] },
-  quadruped: { x0: 1, x1: 3, back: [6, 2], rear: [9, 3] },
-  serpentine: { x0: 1, x1: 3, back: [6, 2], rear: [10, 4] },
-  radial: { x0: 2, x1: 5, back: [7, 2], rear: [7, 4] },
-  ethereal: { x0: 2, x1: 5, back: [7, 3], rear: [7, 5] },
-  amorphous: { x0: 3, x1: 6, back: [8, 2], rear: [8, 4] },
-}
-// Coordenadas relativas: y = 0 es la fila de arriba de la cabeza; las piezas van en las filas -1 y -2.
-function miniPartPixels(id, { x0, x1, back, rear }) {
-  const mid = Math.round((x0 + x1) / 2)
-  switch (id) {
-    case 'ears':
-      return [[x0, -1, 'm'], [x0, -2, 'o'], [x1, -1, 'm'], [x1, -2, 'o']]
-    case 'horns':
-      return [[x0, -1, 'b'], [x0 - 1, -2, 'b'], [x1, -1, 'b'], [x1 + 1, -2, 'b']]
-    case 'antennae':
-      return [[x0 + 1, -1, 'o'], [x0, -2, 'a'], [x1 - 1, -1, 'o'], [x1, -2, 'a']]
-    case 'crest':
-      return [[mid - 1, -1, 'a'], [mid, -2, 'a'], [mid + 1, -1, 'a']]
-    case 'wings':
-      return [[back[0], back[1] - 1, 'l'], [back[0] + 1, back[1] - 2, 'l'], [back[0] + 1, back[1] - 1, 'm'], [back[0] + 2, back[1] - 3, 'l']]
-    case 'tail':
-      return [[rear[0] + 1, rear[1], 'm'], [rear[0] + 2, rear[1] - 1, 'a']]
-    default:
-      return []
-  }
-}
-
-// Las piezas que lleva una criatura (las partidas antiguas guardaban una sola "variante").
-export function extrasOf(creature) {
-  if (creature.parts?.extras) return creature.parts.extras
-  const variant = creature.parts?.variant
-  return variant && variant !== 'none' ? [variant] : []
-}
-
 export function drawPixelMini(creature) {
   const animal = MINI_ANIMALS[creature.id]
   const bodyId = creature.parts?.body in MINI_BODIES ? creature.parts.body : 'biped'
   const rows = animal ? animal.rows : MINI_BODIES[bodyId]
-  const palette = animal
-    ? animal.palette
-    : { ...ramp(creature.colors?.main ?? DEFAULT_SPECIES_COLOR), k: '#2a2030', p: '#e8a0a4', b: '#e6d8b8', a: creature.colors?.accent ?? '#e8a0a4' }
-  const extras = animal ? [] : extrasOf(creature)
-  // Dos filas y dos columnas de margen para las piezas, y dos filas abajo para la sombra.
-  const top = extras.length ? 2 : 0
-  const w = Math.max(...rows.map((r) => r.length)) + (extras.length ? 3 : 0)
-  const h = rows.length + top + 2
+  const palette = animal ? animal.palette : { ...ramp(creature.colors?.main ?? DEFAULT_SPECIES_COLOR), k: '#2a2030', p: '#e8a0a4', b: '#e6d8b8' }
+  // Dos filas abajo para la sombra.
+  const w = Math.max(...rows.map((r) => r.length))
+  const h = rows.length + 2
   const art = artCanvas(w, h)
-  const filled = new Set()
-  rows.forEach((row, r) => [...row].forEach((ch, k) => ch !== '.' && filled.add(`${k},${r + top}`)))
-  stamp(art.px, rows, palette, 0, top)
-  for (const id of extras) {
-    for (const [x, y, ch] of miniPartPixels(id, MINI_ANCHORS[bodyId])) {
-      if (x < 0 || x >= w || filled.has(`${x},${y + top}`)) continue
-      art.px(x, y + top, palette[ch])
-    }
-  }
-  const canvas = finish(art, { x: (w - (extras.length ? 3 : 0)) / 2, y: rows.length + top - 0.2, rx: w * 0.34, ry: 1.3 })
-  return { canvas, w: w * ART_SCALE, h: h * ART_SCALE, anchorY: (rows.length + top - 0.5) / h }
+  stamp(art.px, rows, palette, 0, 0)
+  const canvas = finish(art, { x: w / 2, y: rows.length - 0.2, rx: w * 0.34, ry: 1.3 })
+  return { canvas, w: w * ART_SCALE, h: h * ART_SCALE, anchorY: (rows.length - 0.5) / h }
 }

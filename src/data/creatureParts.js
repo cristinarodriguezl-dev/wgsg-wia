@@ -1,5 +1,5 @@
-// Opciones del editor de criatura. Todo se dibuja en pixel art (src/render/pixelCreature.js):
-// un cuerpo y, encima, las piezas que quieras combinar (orejas, cuernos, alas...).
+// Opciones del editor de criatura. Cada cuerpo es una imagen en pixel art
+// (src/render/pixelCreature.js) que se tiñe con el color elegido y el color de ojos.
 
 export const BODY_OPTIONS = [
   { id: 'biped', label: 'Bípedo' },
@@ -25,16 +25,6 @@ export const CREATURE_COLORS = [
   { id: 'cream', label: 'Crema', hex: '#efe6d2' },
 ]
 
-// Color de los detalles (cresta, puntas de las antenas, mechón de la cola, orejas por dentro).
-export const ACCENT_COLORS = [
-  { id: 'pink', label: 'Rosa', hex: '#e8a0a4' },
-  { id: 'gold', label: 'Dorado', hex: '#e8c36a' },
-  { id: 'coral', label: 'Coral', hex: '#e8846a' },
-  { id: 'sky', label: 'Celeste', hex: '#8ec5e8' },
-  { id: 'violet', label: 'Violeta', hex: '#a98ad8' },
-  { id: 'cream', label: 'Crema', hex: '#f4ecd8' },
-]
-
 // Color de los ojos (el iris).
 export const EYE_COLORS = [
   { id: 'indigo', label: 'Añil', hex: '#4b3d7a' },
@@ -58,7 +48,7 @@ export const TRAIT_BUDGET = 9
 
 export const DEFAULT_CREATURE = {
   name: '',
-  parts: { body: 'biped', extras: [] },
-  colors: { main: '#a9c79a', accent: '#e8a0a4', eyes: '#4b3d7a' },
+  parts: { body: 'biped' },
+  colors: { main: '#a9c79a', eyes: '#4b3d7a' },
   traits: { intelligence: 3, sociability: 3, strength: 3 },
 }

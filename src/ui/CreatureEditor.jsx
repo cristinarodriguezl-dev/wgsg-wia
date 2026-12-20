@@ -1,5 +1,4 @@
 import {
-  ACCENT_COLORS,
   BODY_OPTIONS,
   CREATURE_COLORS,
   EYE_COLORS,
@@ -8,8 +7,6 @@ import {
   TRAIT_MAX,
   TRAIT_MIN,
 } from '../data/creatureParts.js'
-import { PART_LABELS, PARTS_BY_BODY } from '../render/pixelCreature.js'
-import { extrasOf } from '../render/pixelArt.js'
 import CreaturePreview from './CreaturePreview.jsx'
 import WindowLayout from './WindowLayout.jsx'
 
@@ -17,18 +14,10 @@ export default function CreatureEditor({ creature, onChange, onBack, onNext }) {
   const usedPoints = Object.values(creature.traits).reduce((sum, value) => sum + value, 0)
   const freePoints = TRAIT_BUDGET - usedPoints
   const canFinish = creature.name.trim().length > 0
-  const extras = extrasOf(creature)
-  const parts = PARTS_BY_BODY[creature.parts.body] ?? []
 
+  // Por ahora cada cuerpo es de una pieza: solo se elige el cuerpo y sus colores.
   function setBody(id) {
-    // Al cambiar de cuerpo se quedan las piezas que también tenga el nuevo.
-    onChange({ ...creature, parts: { body: id, extras: extras.filter((p) => PARTS_BY_BODY[id].includes(p)) } })
-  }
-
-  // Las piezas se ponen y se quitan; se pueden combinar todas las que quieras.
-  function togglePart(id) {
-    const next = extras.includes(id) ? extras.filter((p) => p !== id) : [...extras, id]
-    onChange({ ...creature, parts: { body: creature.parts.body, extras: next } })
+    onChange({ ...creature, parts: { body: id } })
   }
 
   function setColor(which, hex) {
@@ -79,24 +68,11 @@ export default function CreatureEditor({ creature, onChange, onBack, onNext }) {
                   aria-pressed={creature.parts.body === body.id}
                   onClick={() => setBody(body.id)}
                 >
-                  <CreaturePreview creature={{ ...creature, parts: { body: body.id, extras: [] } }} size={56} />
+                  <CreaturePreview creature={{ ...creature, parts: { body: body.id } }} size={64} />
                   <span>{body.label}</span>
                 </button>
               ))}
             </div>
-          </div>
-
-          <div className="field">
-            <span className="field-label">Piezas</span>
-            <div className="body-grid">
-              {parts.map((id) => (
-                <button key={id} className={extras.includes(id) ? 'body-option selected' : 'body-option'} aria-pressed={extras.includes(id)} onClick={() => togglePart(id)}>
-                  <CreaturePreview creature={{ ...creature, parts: { body: creature.parts.body, extras: [id] } }} size={56} />
-                  <span>{PART_LABELS[id]}</span>
-                </button>
-              ))}
-            </div>
-            <span className="hint">Puedes combinar todas las que quieras.</span>
           </div>
 
           <div className="margin-spacer" />
@@ -117,7 +93,6 @@ export default function CreatureEditor({ creature, onChange, onBack, onNext }) {
           </label>
 
           {renderSwatches('main', 'Color', CREATURE_COLORS)}
-          {renderSwatches('accent', 'Color de los detalles', ACCENT_COLORS)}
           {renderSwatches('eyes', 'Color de los ojos', EYE_COLORS)}
 
           <div className="field">
@@ -146,7 +121,7 @@ export default function CreatureEditor({ creature, onChange, onBack, onNext }) {
         </>
       }
     >
-      <CreaturePreview creature={creature} size={400} />
+      <CreaturePreview creature={creature} size={448} />
     </WindowLayout>
   )
 }
