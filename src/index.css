@@ -795,3 +795,8 @@ input:focus-visible {
 .map-bubble.passive {
   pointer-events: none;
 }
+
+/* Pixel art: se amplía sin suavizar para que los píxeles sigan nítidos. */
+.pixelated {
+  image-rendering: pixelated;
+}

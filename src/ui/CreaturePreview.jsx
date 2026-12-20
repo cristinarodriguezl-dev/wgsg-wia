@@ -1,25 +1,19 @@
 import { useEffect, useRef } from 'react'
-import { drawCreature } from '../render/creatureImage.js'
+import { drawPixelCreatureBig } from '../render/pixelCreature.js'
+import { drawPixelMini } from '../render/pixelArt.js'
 
-// Dibuja una criatura igual que en el mundo.
+// Dibuja una criatura en pixel art: tu especie en grande y con detalle;
+// los animales, con su dibujo del mapa ampliado.
 export default function CreaturePreview({ creature, size = 120 }) {
   const canvasRef = useRef(null)
 
   useEffect(() => {
-    let cancelled = false
-    const ratio = window.devicePixelRatio || 1
-    const offscreen = document.createElement('canvas')
-    drawCreature(offscreen, creature, Math.round(size * ratio)).then(() => {
-      const target = canvasRef.current
-      if (cancelled || !target) return
-      target.width = offscreen.width
-      target.height = offscreen.height
-      target.getContext('2d').drawImage(offscreen, 0, 0)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [creature, size])
+    const source = creature.role ? drawPixelMini(creature).canvas : drawPixelCreatureBig(creature)
+    const target = canvasRef.current
+    target.width = source.width
+    target.height = source.height
+    target.getContext('2d').drawImage(source, 0, 0)
+  }, [creature])
 
-  return <canvas ref={canvasRef} className="creature-canvas" style={{ width: size, height: size }} />
+  return <canvas ref={canvasRef} className="creature-canvas pixelated" style={{ width: size, height: size, objectFit: 'contain' }} />
 }

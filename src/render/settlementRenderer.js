@@ -175,8 +175,13 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
   const lookAt = (target) => ({ lookI: target.i, lookJ: target.j })
 
   // Va a casa, entra y se queda dentro un rato.
+  // Sin casas espera un momento: así cada vuelta de una tarea avanza al menos un paso
+  // y nunca se queda dando vueltas sin parar (eso colgaba la página).
   const goHome = function* () {
-    if (!layout.huts.length) return
+    if (!layout.huts.length) {
+      yield { wait: 3 + Math.random() * 3, pose: 'idle' }
+      return
+    }
     yield { goto: door(randomHut()) }
     yield { hide: 3 + Math.random() * 6 }
   }

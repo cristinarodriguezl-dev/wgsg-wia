@@ -142,14 +142,19 @@ export function buildLayout(tiles, settlement) {
   // (según la casilla) para que no salgan en filas perfectas.
   const jitter = (i, j) => ((Math.sin(i * 12.9898 + j * 78.233) * 43758.5453) % 1 + 1) % 1
   const candidates = ring.filter(([, , r]) => r >= 3).sort((a, b) => a[2] + jitter(a[0], a[1]) * 2.5 - (b[2] + jitter(b[0], b[1]) * 2.5))
-  const tooClose = (i, j) => huts.some((h) => Math.abs(h.i - i) < 3 && Math.abs(h.j - j) < 3)
-  for (const [i, j] of candidates) {
-    if (huts.length >= hutCount) break
-    if (free(i, j) && free(i, j + 1) && !tooClose(i, j)) {
-      huts.push({ i, j, look: Math.floor(jitter(j, i) * 1000) })
-      used.add(key(i, j))
-      used.add(key(i, j + 1)) // delante de la puerta no se construye
+  const tooClose = (i, j, gap) => huts.some((h) => Math.abs(h.i - i) < gap && Math.abs(h.j - j) < gap)
+  // Si en un sitio estrecho no cabe ninguna casa con tanta separación, se vuelve a probar
+  // con menos hueco, para que nunca quede una aldea sin casas.
+  for (const gap of [3, 2, 1]) {
+    for (const [i, j] of candidates) {
+      if (huts.length >= hutCount) break
+      if (free(i, j) && free(i, j + 1) && !tooClose(i, j, gap)) {
+        huts.push({ i, j, look: Math.floor(jitter(j, i) * 1000) })
+        used.add(key(i, j))
+        used.add(key(i, j + 1)) // delante de la puerta no se construye
+      }
     }
+    if (huts.length) break
   }
 
   // Caminos: desde la plaza hasta cada puerta (y hasta el pozo, el altar y el templo)
