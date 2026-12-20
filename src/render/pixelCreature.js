@@ -11,17 +11,18 @@
 
 export const DEFAULT_EYE_COLOR = '#4b3d7a'
 const DEFAULT_COLOR = '#a9c79a'
-const FRAME = 56 // todas las criaturas se colocan en un cuadro de 56 x 56, apoyadas abajo
+const FRAME = 110 // todas las criaturas grandes se colocan en un cuadro de 110 x 110, apoyadas abajo
 const STORE = 4 // píxeles del canvas por píxel de dibujo
 
 // Dónde están los ojos de cada imagen: centro (x, y) y radios, en píxeles de la imagen.
+// Un quinto número, si lo hay, es hasta qué luz (0-255) cuenta como ojo (el etéreo tiene los ojos más claros).
 const EYES = {
-  biped: [[15.5, 16.3, 2.2, 2.3], [28, 15.5, 1.6, 2.2]],
-  quadruped: [[4, 14, 0.8, 1.4], [15.5, 14.3, 2, 1.8]],
-  serpentine: [[10, 14, 0.9, 1.4], [19.8, 14.6, 1.8, 1.8]],
-  radial: [[23, 19.6, 2.2, 1.6], [35, 19.5, 1.6, 1.6]],
-  ethereal: [[9.5, 14.5, 1.6, 1.6], [21.5, 14.5, 1.6, 1.6]],
-  amorphous: [[12, 10.7, 1.3, 1.6], [24.3, 11.3, 1.5, 1.4]],
+  biped: [[31.5, 33, 4.3, 4.8], [54.9, 30.9, 2.8, 4.6]],
+  quadruped: [[7.4, 26.4, 2.2, 4.2], [30.6, 28.2, 4.7, 4.2]],
+  serpentine: [[19.1, 27.4, 1.8, 3.2], [38.1, 27.8, 4.2, 3.7]],
+  radial: [[47.4, 39, 4.2, 4.7], [70.3, 37.9, 3.2, 3.7]],
+  ethereal: [[18.8, 30.6, 3.2, 3.2, 140], [43.6, 31.1, 3.8, 4.2, 140]],
+  amorphous: [[23.6, 21.4, 2.2, 3.2], [48, 23.5, 3.7, 4.2]],
 }
 const EYE_DARK_LIMIT = 105 // por debajo de esta luz (0-255) un píxel del ojo es ojo, no piel
 
@@ -36,8 +37,18 @@ function loadImage(bucket, id, path) {
       images[bucket][id] = image
       resolve()
     }
-    image.onerror = () => resolve()
-    image.src = `${import.meta.env.BASE_URL}creatures/${path}.png`
+    // Si falla, se intenta una vez más sin caché antes de rendirse (y se avisa en la consola).
+    let retried = false
+    const url = `${import.meta.env.BASE_URL}creatures/${path}.png`
+    image.onerror = () => {
+      if (retried) {
+        console.warn('No se pudo cargar la imagen', url)
+        return resolve()
+      }
+      retried = true
+      image.src = `${url}?retry=${Date.now()}`
+    }
+    image.src = url
   })
 }
 
@@ -92,7 +103,7 @@ const luma = (r, g, b) => 0.3 * r + 0.59 * g + 0.11 * b
 // Qué píxeles son ojo: dentro del óvalo de cada ojo y oscuros. Devuelve, por píxel, qué ojo es (o -1).
 function eyeMap(eyeList, px, w, h) {
   const map = new Int8Array(w * h).fill(-1)
-  eyeList.forEach(([cx, cy, rx, ry], n) => {
+  eyeList.forEach(([cx, cy, rx, ry, limit = EYE_DARK_LIMIT], n) => {
     for (let y = Math.floor(cy - ry - 1); y <= cy + ry + 1; y++) {
       for (let x = Math.floor(cx - rx - 1); x <= cx + rx + 1; x++) {
         if (x < 0 || y < 0 || x >= w || y >= h) continue
@@ -100,7 +111,7 @@ function eyeMap(eyeList, px, w, h) {
         const i = (y * w + x) * 4
         // El contorno de la criatura (pegado al fondo transparente) nunca es ojo.
         const edge = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => px[((y + b) * w + x + a) * 4 + 3] === 0)
-        if (q <= 1 && !edge && px[i + 3] > 0 && luma(px[i], px[i + 1], px[i + 2]) < EYE_DARK_LIMIT) map[y * w + x] = n
+        if (q <= 1 && !edge && px[i + 3] > 0 && luma(px[i], px[i + 1], px[i + 2]) < limit) map[y * w + x] = n
       }
     }
   })
@@ -197,7 +208,7 @@ function tinted(size, id, main, eyes) {
 
 const bodyOf = (creature) => (creature.parts?.body in EYES ? creature.parts.body : 'biped')
 
-// Dibuja la criatura grande en un canvas cuadrado (56 x 56 píxeles de dibujo, ampliado 4 veces),
+// Dibuja la criatura grande en un canvas cuadrado (110 x 110 píxeles de dibujo, ampliado 4 veces),
 // centrada y apoyada abajo. creature.parts.body elige el cuerpo; creature.colors.main y
 // creature.colors.eyes, los colores. Los animales (con creature.role) usan su dibujo sin teñir.
 export function drawPixelCreatureBig(creature) {
