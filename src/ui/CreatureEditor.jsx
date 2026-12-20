@@ -121,7 +121,7 @@ export default function CreatureEditor({ creature, onChange, onBack, onNext }) {
         </>
       }
     >
-      <CreaturePreview creature={creature} size={448} />
+      <CreaturePreview creature={creature} size={224} />
     </WindowLayout>
   )
 }

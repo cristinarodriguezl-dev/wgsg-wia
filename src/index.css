@@ -191,8 +191,11 @@ input[type='range'] {
 }
 
 .scene-ground {
+  /* La criatura se apoya abajo, con los pies sobre la sombra. */
+  align-items: flex-end;
+  padding-bottom: 50px;
   background:
-    radial-gradient(ellipse 45% 12% at 50% 88%, #9c9282 0 60%, transparent 62%),
+    radial-gradient(ellipse 22% 5% at 50% 88.5%, #9c9282 0 60%, transparent 62%),
     linear-gradient(#cdd6dc, #e4e0d6 62%, #d6cfc0 62.2%, #bfb6a4);
 }
 
