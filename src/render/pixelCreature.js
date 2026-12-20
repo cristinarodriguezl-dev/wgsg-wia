@@ -17,12 +17,12 @@ const STORE = 4 // píxeles del canvas por píxel de dibujo
 // Dónde están los ojos de cada imagen: centro (x, y) y radios, en píxeles de la imagen.
 // Un quinto número, si lo hay, es hasta qué luz (0-255) cuenta como ojo (el etéreo tiene los ojos más claros).
 const EYES = {
-  biped: [[31.5, 33, 4.3, 4.8], [54.9, 30.9, 2.8, 4.6]],
-  quadruped: [[7.4, 26.4, 2.2, 4.2], [30.6, 28.2, 4.7, 4.2]],
-  serpentine: [[19.1, 27.4, 1.8, 3.2], [38.1, 27.8, 4.2, 3.7]],
-  radial: [[47.4, 39, 4.2, 4.7], [70.3, 37.9, 3.2, 3.7]],
-  ethereal: [[17.8, 28.6, 3.2, 3.2, 140], [42.6, 29.1, 3.8, 4.2, 140]],
-  amorphous: [[23.6, 21.4, 2.2, 3.2], [48, 23.5, 3.7, 4.2]],
+  biped: [[33.4, 35, 4.3, 4.8], [56.9, 32.9, 2.8, 4.6]],
+  quadruped: [[8.4, 27.4, 2.2, 4.2], [31.6, 29.2, 4.7, 4.2]],
+  serpentine: [[20.1, 29.4, 1.8, 3.2], [39.1, 29.8, 4.2, 3.7]],
+  radial: [[48.4, 41, 4.2, 4.7], [71.3, 39.9, 3.2, 3.7]],
+  ethereal: [[19.8, 30.6, 3.2, 3.2, 140], [44.6, 31.1, 3.8, 4.2, 140]],
+  amorphous: [[25.6, 23.4, 2.2, 3.2], [50, 25.5, 3.7, 4.2]],
 }
 const EYE_DARK_LIMIT = 105 // por debajo de esta luz (0-255) un píxel del ojo es ojo, no piel
 
