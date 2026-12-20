@@ -71,7 +71,9 @@ export function modifiersOf(s) {
   if (e.flood) gather *= 0.6
   if (e.drought) gather *= 0.5
   if (e.build) gather *= 0.8
-  return { gather, births, hunt: !e.noHunt, split: !e.noSplit, safe: Boolean(e.safe) }
+  if (e.children) births *= 1.8
+  if (e.store) births *= 0.5
+  return { gather, births, hunt: !e.noHunt, split: !e.noSplit, safe: Boolean(e.safe), storeCap: e.store ? 2 : 1 }
 }
 
 // ---------- Lo que puede hacer el jugador en un asentamiento ----------
@@ -82,28 +84,59 @@ const MIRACLES = [
   { id: 'lightning', label: 'Rayo' },
 ]
 
-// Peticiones del dios al pueblo. Cuanto más pides, más fuerte tiene que ser la relación.
+// Lo que el dios puede pedir a un habitante. Cuanto más cambia el mundo, más relación hace falta.
+// "need" devuelve por qué todavía no se puede, o null si ya se puede.
+const notEnough = 'Aún no creen lo bastante en ti'
 const COMMANDS = [
-  { id: 'worship', label: 'Más adoración', faith: 20, bond: 0, fatigue: 20 },
-  { id: 'spare', label: 'Que no cacen', faith: 30, bond: 0, fatigue: 15 },
-  { id: 'temple', label: 'Un templo', faith: 50, bond: 50, fatigue: 30 },
-  { id: 'move', label: 'Que se muden', faith: 50, bond: 50, fatigue: 35 },
+  { id: 'worship', label: 'Adoradme más', fatigue: 20, need: (s) => (s.faith < 20 ? notEnough : null) },
+  { id: 'offering', label: 'Haced una ofrenda', fatigue: 10, need: (s) => (s.faith < 25 ? notEnough : null) },
+  { id: 'store', label: 'Guardad comida', fatigue: 15, need: (s) => (s.faith < 30 ? notEnough : null) },
+  {
+    id: 'children',
+    label: 'Tened más hijos',
+    fatigue: 25,
+    need: (s) => (s.faith < 40 ? notEnough : s.love < 40 && s.fear < 50 ? 'Necesitan quererte o temerte más' : null),
+  },
+  {
+    id: 'explore',
+    label: 'Explorad',
+    fatigue: 25,
+    need: (s) => (s.faith < 50 ? notEnough : s.love < 50 && s.fear < 60 ? 'Necesitan quererte o temerte más' : null),
+  },
+  {
+    id: 'temple',
+    label: 'Levantad un templo',
+    fatigue: 30,
+    need: (s) => (s.faith < 60 ? notEnough : s.love < 60 && s.fear < 70 ? 'Necesitan quererte o temerte más' : null),
+  },
+  {
+    // Mudarse es lo que más cambia: o te adoran de verdad, o te tienen terror.
+    id: 'move',
+    label: 'Mudaos',
+    fatigue: 35,
+    need: (s) => ((s.faith > 80 && s.love > 80) || s.fear > 80 ? null : 'Solo lo harían por mucha fe y amor, o por terror'),
+  },
 ]
+
+// Lo que ya están haciendo no se puede pedir otra vez.
+function busyReason(id, s) {
+  const e = s.effects
+  if (id === 'temple' && s.temple) return 'Ya tienen templo'
+  if (id === 'temple' && e.build) return 'Ya lo están construyendo'
+  if (id === 'temple' && s.stage === 'camp') return 'Un campamento no puede levantar un templo'
+  if (id === 'worship' && e.worship) return 'Ya te están adorando más'
+  if (id === 'store' && e.store) return 'Ya están guardando comida'
+  if (id === 'children' && e.children) return 'Ya están en ello'
+  if (id === 'explore' && e.explore) return 'Ya han salido a explorar'
+  return null
+}
 
 // Lista para la interfaz, con el motivo cuando algo no se puede.
 export function actionsFor(state, s) {
   const miracles = MIRACLES.map((m) => ({ ...m, enabled: true }))
   if (!s.knowsGod) return { reveal: true, miracles, commands: [] }
-  const bond = Math.max(s.love, s.fear)
   const commands = COMMANDS.map((c) => {
-    let reason = null
-    if (s.faith < c.faith) reason = 'Aún no creen lo bastante en ti'
-    else if (bond < c.bond) reason = 'Necesitan quererte o temerte más'
-    else if (c.id === 'temple' && s.temple) reason = 'Ya tienen templo'
-    else if (c.id === 'temple' && s.effects.build) reason = 'Ya lo están construyendo'
-    else if (c.id === 'temple' && s.stage === 'camp') reason = 'Un campamento no puede levantar un templo'
-    else if (c.id === 'worship' && s.effects.worship) reason = 'Ya te están adorando más'
-    else if (c.id === 'spare' && s.effects.noHunt) reason = 'Ya no cazan'
+    const reason = c.need(s) ?? busyReason(c.id, s)
     return { id: c.id, label: c.label, enabled: !reason, reason }
   })
   return { reveal: false, miracles, commands }
@@ -132,7 +165,7 @@ function reveal(state, s) {
   if (s.knowsGod) return
   const chance = (0.25 + state.species.traits.intelligence * 0.05) * (1 - s.doubt / 100)
   if (random(state) < chance) {
-    becomeKnown(state, s, { faith: 30, love: 30, fear: 10 })
+    becomeKnown(state, s, { faith: 15, love: 12, fear: 5 })
     addEvent(state, `En ${s.name} han oído tu voz y creen en ti.`)
   } else {
     s.doubt = clamp(s.doubt + 30)
@@ -144,7 +177,7 @@ function reveal(state, s) {
 function revealByMiracle(state, s, type) {
   const chance = 0.8 * (1 - s.doubt / 200)
   if (random(state) < chance) {
-    const values = type === 'lightning' ? { faith: 25, love: 5, fear: 50 } : { faith: 30, love: 35, fear: 5 }
+    const values = type === 'lightning' ? { faith: 15, love: 0, fear: 35 } : { faith: 15, love: 15, fear: 3 }
     becomeKnown(state, s, values)
     addEvent(state, `En ${s.name} han visto tu poder: ya saben que existes.`)
     return true
@@ -195,14 +228,14 @@ export function miracle(state, s, type) {
       e.rain = 1 + Math.round(2 * power)
       for (const z of nearbyZones(state, s, 'Presa', HUNT_RANGE)) z.population = Math.min(60, z.population * 1.15)
       addEvent(state, `Llueve sobre ${s.name}.`)
-      gainLove = 10
-      gainFaith = 8
+      gainLove = 4
+      gainFaith = 3
     } else {
       clearWeather(e)
       e.sun = 1 + Math.round(2 * power)
       addEvent(state, `Días de sol en ${s.name}.`)
-      gainLove = 10
-      gainFaith = 8
+      gainLove = 4
+      gainFaith = 3
     }
   } else if (type === 'lightning') {
     const lost = Math.min(s.population, Math.max(1, Math.round(s.population * 0.06 * power)))
@@ -213,21 +246,21 @@ export function miracle(state, s, type) {
     if (known) {
       const deserved = state.day - s.disobeyedDay <= 15 || s.effects.idols
       const nature = state.god.beliefs.nature
-      s.fear = clamp(s.fear + 25)
+      s.fear = clamp(s.fear + 15)
       if (deserved) {
-        s.faith = clamp(s.faith + 10)
-        s.love = clamp(s.love - 4)
+        s.faith = clamp(s.faith + 4)
+        s.love = clamp(s.love - 3)
         addEvent(state, `En ${s.name} lo entienden como un castigo justo.`)
       } else if (nature === 'good') {
-        s.faith = clamp(s.faith - 15)
-        s.love = clamp(s.love - 25)
+        s.faith = clamp(s.faith - 10)
+        s.love = clamp(s.love - 15)
         addEvent(state, `En ${s.name} dudan: no eres el dios bondadoso que creían.`)
       } else if (nature === 'terrible') {
-        s.faith = clamp(s.faith + 8)
-        s.love = clamp(s.love - 5)
-      } else {
         s.faith = clamp(s.faith + 3)
-        s.love = clamp(s.love - 15)
+        s.love = clamp(s.love - 4)
+      } else {
+        s.faith = clamp(s.faith + 1)
+        s.love = clamp(s.love - 8)
       }
     }
   }
@@ -276,9 +309,19 @@ function command(state, s, id, action) {
   if (id === 'worship') {
     s.effects.worship = 6
     addEvent(state, `${s.name} te adorará más estos días.`)
-  } else if (id === 'spare') {
-    s.effects.noHunt = 15
-    addEvent(state, `${s.name} deja de cazar por un tiempo.`)
+  } else if (id === 'offering') {
+    s.food *= 0.8
+    Object.assign(s, { faith: clamp(s.faith + 2), fear: clamp(s.fear + 1) })
+    addEvent(state, `${s.name} te hace una ofrenda.`)
+  } else if (id === 'store') {
+    s.effects.store = 10
+    addEvent(state, `${s.name} empieza a guardar comida.`)
+  } else if (id === 'children') {
+    s.effects.children = 10
+    addEvent(state, `En ${s.name} quieren tener más crías.`)
+  } else if (id === 'explore') {
+    s.effects.explore = 6
+    addEvent(state, `Un grupo de ${s.name} sale a explorar.`)
   } else if (id === 'temple') {
     s.effects.build = 12
     addEvent(state, `${s.name} empieza a levantarte un templo.`)
@@ -420,7 +463,7 @@ const REQUESTS = [
         label: 'Bendecir la partida',
         apply: (state, s) => {
           const spot = findNewSpot(state, s)
-          s.love = clamp(s.love + 8)
+          s.love = clamp(s.love + 3)
           if (!spot) return addEvent(state, `El grupo de ${s.name} no encuentra dónde ir.`)
           const leaving = Math.round(s.population * 0.3)
           s.population -= leaving
@@ -447,14 +490,14 @@ const REQUESTS = [
         label: 'Que la celebren',
         apply: (state, s) => {
           s.food *= 0.5
-          Object.assign(s, { love: clamp(s.love + 10), faith: clamp(s.faith + 8) })
+          Object.assign(s, { love: clamp(s.love + 4), faith: clamp(s.faith + 3) })
           addEvent(state, `Gran fiesta en ${s.name} en tu honor.`)
         },
       },
       {
         label: 'Que guarden la comida',
         apply: (state, s) => {
-          Object.assign(s, { love: clamp(s.love - 4), faith: clamp(s.faith + 2) })
+          Object.assign(s, { love: clamp(s.love - 2), faith: clamp(s.faith + 1) })
         },
       },
     ],
@@ -476,12 +519,12 @@ const REQUESTS = [
         label: 'Que confíen en ti',
         apply: (state, s) => {
           if (random(state) < 0.5) {
-            s.faith = clamp(s.faith + 12)
+            s.faith = clamp(s.faith + 5)
             addEvent(state, `La enfermedad pasa de largo en ${s.name}. Lo ven como obra tuya.`)
           } else {
             const lost = randomRound(state, s.population * 0.15)
             s.population -= lost
-            Object.assign(s, { faith: clamp(s.faith - 12), love: clamp(s.love - 6) })
+            Object.assign(s, { faith: clamp(s.faith - 8), love: clamp(s.love - 5) })
             addEvent(state, `La enfermedad se lleva a ${lost} en ${s.name}. Dudan de ti.`)
           }
         },
@@ -498,10 +541,10 @@ const REQUESTS = [
         apply: (state, s) => {
           const zone = nearbyZones(state, s, 'Presa', HUNT_RANGE).sort((a, b) => b.population - a.population)[0]
           zone.population -= Math.min(zone.population, 10)
-          Object.assign(s, { faith: clamp(s.faith + 8), fear: clamp(s.fear + 4) })
+          Object.assign(s, { faith: clamp(s.faith + 3), fear: clamp(s.fear + 2) })
         },
       },
-      { label: 'Rechazarla', apply: (state, s) => (s.love = clamp(s.love + 6)) },
+      { label: 'Rechazarla', apply: (state, s) => (s.love = clamp(s.love + 3)) },
     ],
   },
   {
@@ -522,7 +565,7 @@ const REQUESTS = [
       },
       {
         label: 'Que compartan',
-        apply: (state, s) => Object.assign(s, { fatigue: clamp(s.fatigue + 10), love: clamp(s.love + 5) }),
+        apply: (state, s) => Object.assign(s, { fatigue: clamp(s.fatigue + 10), love: clamp(s.love + 2) }),
       },
     ],
   },
@@ -540,7 +583,7 @@ const REQUESTS = [
       },
       {
         label: 'Perdonarlos',
-        apply: (state, s) => Object.assign(s, { love: clamp(s.love + 8), faith: clamp(s.faith - 8) }),
+        apply: (state, s) => Object.assign(s, { love: clamp(s.love + 3), faith: clamp(s.faith - 5) }),
       },
     ],
   },
@@ -595,13 +638,13 @@ function answerPending(state, option) {
       addEvent(state, choice.text)
     }
     // Que les respondas los acerca a ti.
-    for (const s of knowing(state)) s.faith = clamp(s.faith + 3)
+    for (const s of knowing(state)) s.faith = clamp(s.faith + 1)
     return
   }
   const def = REQUESTS.find((r) => r.id === p.id)
   const s = state.settlements.find((x) => x.id === p.settlementId)
   if (!s || !def.options[option]) return
-  s.faith = clamp(s.faith + 2)
+  s.faith = clamp(s.faith + 1)
   def.options[option].apply(state, s)
 }
 
@@ -616,7 +659,7 @@ function updatePending(state) {
     else if (p.kind === 'request' && state.day - p.askedDay > REQUEST_WAIT_DAYS) {
       god.pending = null
       god.lastPendingDay = state.day
-      Object.assign(s, { faith: clamp(s.faith - 6), love: clamp(s.love - 6) })
+      Object.assign(s, { faith: clamp(s.faith - 4), love: clamp(s.love - 4) })
       addEvent(state, `${s.name} se siente ignorado: no respondiste.`)
     }
     return
@@ -643,6 +686,16 @@ function updatePending(state) {
   god.nextRequestDay = state.day + 8 + Math.floor(random(state) * 9)
 }
 
+// Los exploradores vuelven: a veces encuentran un buen sitio y se quedan allí.
+function explorersReturn(state, s) {
+  const spot = s.population >= 8 ? findNewSpot(state, s) : null
+  if (!spot) return addEvent(state, `Los exploradores de ${s.name} vuelven sin encontrar nada.`)
+  const leaving = Math.max(3, Math.round(s.population * 0.15))
+  s.population -= leaving
+  const child = foundSettlement(state, spot.x, spot.y, leaving, s)
+  addEvent(state, `Los exploradores de ${s.name} encuentran buena tierra y fundan ${child.name}.`)
+}
+
 // ---------- Un día ----------
 
 export function godDay(state) {
@@ -656,6 +709,7 @@ export function godDay(state) {
           s.temple = true
           addEvent(state, `${s.name} termina tu templo.`)
         }
+        if (key === 'explore') explorersReturn(state, s)
       }
     }
     s.recent.rain *= 0.9
@@ -665,8 +719,8 @@ export function godDay(state) {
     s.fatigue = clamp(s.fatigue - 1.5 + (beliefs.worship === 'much' ? 0.5 : 0) + (s.effects.worship ? 3 : 0))
     if (!s.knowsGod) continue
 
-    // El amor vuelve poco a poco a lo normal y el miedo se olvida (antes si no eres terrible).
-    s.love += (30 - s.love) * 0.02
+    // Si no intervienes, todo se va apagando: el amor poco a poco y el miedo antes (más despacio si eres terrible).
+    s.love *= 0.985
     s.fear *= beliefs.nature === 'terrible' ? 0.985 : 0.97
     if (s.effects.worship && s.fatigue > 60) Object.assign(s, { love: clamp(s.love - 1), fear: clamp(s.fear + 1) })
 
@@ -675,7 +729,7 @@ export function godDay(state) {
     const prayer = { much: 1.5, little: 0.5 }[beliefs.worship] ?? 1
     s.faith += (target - s.faith) * 0.02
     s.faith += (s.temple ? 0.25 : 0.1) * prayer - (s.temple ? 0.07 : 0.15)
-    if (s.effects.worship) s.faith += 1.5
+    if (s.effects.worship) s.faith += 0.4
     if (s.fear > 60 && s.love < 20) s.faith -= 0.5
     s.faith = clamp(s.faith)
 
@@ -690,7 +744,7 @@ export function godDay(state) {
   for (const s of state.settlements) {
     if (s.knowsGod || s.doubt > 30) continue
     if (believers.some((b) => distance(b, s) < SPREAD_RANGE) && random(state) < 0.02) {
-      becomeKnown(state, s, { faith: 15, love: 25, fear: 5 })
+      becomeKnown(state, s, { faith: 10, love: 10, fear: 3 })
       addEvent(state, `La noticia de ${godName(state)} llega a ${s.name}.`)
     }
   }

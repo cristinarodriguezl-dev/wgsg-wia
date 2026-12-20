@@ -25,6 +25,13 @@ export function tileToScreen(i, j) {
   return { x: (i - j) * (TILE_W / 2) + CANVAS_W / 2, y: (i + j) * (TILE_H / 2) + TOP + TILE_H / 2 }
 }
 
+// Lo contrario: de un punto del canvas a la casilla que hay debajo.
+export function screenToTile(x, y) {
+  const a = (x - CANVAS_W / 2) / (TILE_W / 2)
+  const b = (y - TOP - TILE_H / 2) / (TILE_H / 2)
+  return { i: Math.round((a + b) / 2), j: Math.round((b - a) / 2) }
+}
+
 function seededRandom(seed) {
   let value = seed >>> 0 || 1
   return () => {

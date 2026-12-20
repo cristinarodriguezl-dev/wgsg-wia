@@ -13,7 +13,23 @@ const SPECIES_SIZE = 46
 // Tamaño del marcador de un asentamiento según su etapa.
 const MARKER_SIZES = { camp: 18, village: 24, town: 30 }
 
-export async function createWorldRenderer(parentElement, { planet, species, animals }, initialState, { onSelect, onPick }) {
+// onSelect: abrir un asentamiento. onPick: elegir un sitio (para mudarse). onTap: enseñar qué hay (zonas de animales).
+// onHover: nombre del asentamiento bajo el ratón.
+let planetCache = null
+function paintPlanetOnce(canvas, planet) {
+  const key = JSON.stringify(planet)
+  if (planetCache?.key !== key) {
+    const source = document.createElement('canvas')
+    planetCache = { key, source, ...drawPlanet(source, planet, PLANET_SIZE * 2) }
+  }
+  canvas.width = planetCache.source.width
+  canvas.height = planetCache.source.height
+  canvas.getContext('2d').drawImage(planetCache.source, 0, 0)
+  return planetCache
+}
+
+export async function createWorldRenderer(parentElement, { planet, species, animals }, initialState, { onSelect, onPick, onTap, onHover, reducedMotion = false }) {
+  let calm = reducedMotion
   const app = new Application()
   await app.init({
     width: WIDTH,
@@ -30,18 +46,17 @@ export async function createWorldRenderer(parentElement, { planet, species, anim
 
   // El planeta se pinta una vez en un canvas y se usa como textura.
   const planetCanvas = document.createElement('canvas')
-  const { radius: PLANET_RADIUS } = drawPlanet(planetCanvas, planet, PLANET_SIZE)
+  // Se pinta al doble de resolución para que siga nítido al acercar el zoom.
+  // Pintarlo cuesta (en un portátil lento, un par de segundos), así que se guarda la imagen
+  // y al volver de un asentamiento se reutiliza en vez de pintarlo otra vez.
+  const { radius } = paintPlanetOnce(planetCanvas, planet)
+  const PLANET_RADIUS = radius / 2
   const planetSprite = new Sprite(Texture.from(planetCanvas))
   planetSprite.anchor.set(0.5)
+  planetSprite.scale.set(0.5)
   world.addChild(planetSprite)
   // Pulsar el planeta sirve para elegir un sitio (por ejemplo, adónde mudarse).
   let picking = false
-  planetSprite.eventMode = 'static'
-  planetSprite.on('pointertap', (e) => {
-    if (!picking) return
-    const p = world.toLocal(e.global)
-    onPick(p.x / PLANET_RADIUS, p.y / PLANET_RADIUS)
-  })
 
   // Zonas de animales: puntitos de colores que se mueven un poco dentro de su zona.
   // Hay más o menos puntitos según cuántos animales queden.
@@ -86,14 +101,14 @@ export async function createWorldRenderer(parentElement, { planet, species, anim
     sprite.anchor.set(0.5, 0.92)
     const label = new Text({
       text: '',
+      // Más resolución para que el número se lea nítido con zoom.
+      resolution: 3,
       style: { fill: '#f4ecd8', fontSize: 10, fontFamily: 'system-ui, sans-serif', fontWeight: '600', stroke: { color: '#14121a', width: 3 } },
     })
     label.anchor.set(0.5, 0)
     label.y = 3
     marker.addChild(ring, sprite, label)
-    marker.eventMode = 'static'
-    marker.cursor = 'pointer'
-    marker.on('pointertap', () => onSelect(settlement.id))
+    marker.settlementId = settlement.id
     marker.phase = settlement.id * 0.7
     markers.addChild(marker)
     return { marker, ring, sprite, label, stage: null, knows: null }
@@ -134,9 +149,85 @@ export async function createWorldRenderer(parentElement, { planet, species, anim
   }
   update(initialState)
 
+  // ---------- Zoom, arrastrar y tocar ----------
+  const MAX_ZOOM = 3
+  const clampWorld = () => {
+    const room = (PLANET_SIZE / 2) * (world.scale.x - 1) + 20 * (world.scale.x - 1)
+    world.x = Math.min(WIDTH / 2 + room, Math.max(WIDTH / 2 - room, world.x))
+    world.y = Math.min(HEIGHT / 2 + room, Math.max(HEIGHT / 2 - room, world.y))
+  }
+  function zoomAt(factor, px = WIDTH / 2, py = HEIGHT / 2) {
+    const old = world.scale.x
+    const next = Math.min(MAX_ZOOM, Math.max(1, old * factor))
+    world.x = px - ((px - world.x) * next) / old
+    world.y = py - ((py - world.y) * next) / old
+    world.scale.set(next)
+    clampWorld()
+  }
+  const toView = (e) => {
+    const rect = app.canvas.getBoundingClientRect()
+    return [((e.clientX - rect.left) * WIDTH) / rect.width, ((e.clientY - rect.top) * HEIGHT) / rect.height]
+  }
+  const onWheel = (e) => {
+    e.preventDefault()
+    zoomAt(e.deltaY < 0 ? 1.15 : 1 / 1.15, ...toView(e))
+  }
+  app.canvas.addEventListener('wheel', onWheel, { passive: false })
+
+  // Lo que hay bajo un punto de la pantalla: un asentamiento, una zona de animales o el planeta.
+  function thingAt(x, y) {
+    const p = world.toLocal({ x, y })
+    let best = null
+    for (const view of markerViews.values()) {
+      const d = Math.hypot(view.marker.x - p.x, view.marker.y - (p.y + 6))
+      if (d < 16 / Math.sqrt(world.scale.x) + 4 && (!best || d < best.d)) best = { d, view }
+    }
+    if (best) return { kind: 'settlement', id: best.view.marker.settlementId }
+    const zone = initialState.zones.findIndex((z) => Math.hypot(z.x * PLANET_RADIUS - p.x, z.y * PLANET_RADIUS - p.y) < ZONE_RADIUS)
+    if (zone >= 0) return { kind: 'zone', index: zone }
+    if (Math.hypot(p.x, p.y) < PLANET_RADIUS) return { kind: 'planet', x: p.x / PLANET_RADIUS, y: p.y / PLANET_RADIUS }
+    return null
+  }
+
+  app.stage.eventMode = 'static'
+  app.stage.hitArea = app.screen
+  let drag = null
+  app.stage.on('pointerdown', (e) => (drag = { x: e.global.x - world.x, y: e.global.y - world.y, startX: e.global.x, startY: e.global.y, moved: false }))
+  app.stage.on('pointerupoutside', () => (drag = null))
+  app.stage.on('pointerup', (e) => {
+    const tapped = drag && !drag.moved
+    drag = null
+    if (!tapped) return
+    const thing = thingAt(e.global.x, e.global.y)
+    if (picking) {
+      if (thing?.kind !== 'settlement' && thing) {
+        const p = world.toLocal(e.global)
+        onPick(p.x / PLANET_RADIUS, p.y / PLANET_RADIUS)
+      }
+      return
+    }
+    if (thing?.kind === 'settlement') onSelect(thing.id)
+    else if (thing?.kind === 'zone') onTap?.({ kind: 'zone', index: thing.index, x: e.global.x, y: e.global.y })
+    else onTap?.(null)
+  })
+  app.stage.on('pointermove', (e) => {
+    if (drag) {
+      if (Math.hypot(e.global.x - drag.startX, e.global.y - drag.startY) > 5) drag.moved = true
+      if (drag.moved && world.scale.x > 1) {
+        world.position.set(e.global.x - drag.x, e.global.y - drag.y)
+        clampWorld()
+      }
+      return
+    }
+    const thing = thingAt(e.global.x, e.global.y)
+    app.canvas.style.cursor = picking ? 'crosshair' : thing?.kind === 'settlement' || thing?.kind === 'zone' ? 'pointer' : 'default'
+    onHover?.(thing?.kind === 'settlement' ? { id: thing.id, x: e.global.x, y: e.global.y } : null)
+  })
+
   // Movimiento suave: los puntitos deambulan cerca de su sitio y las criaturas se balancean.
   let time = 0
   app.ticker.add((ticker) => {
+    if (calm) return
     time += ticker.deltaMS / 1000
     for (const dots of zoneViews) {
       for (const dot of dots) {
@@ -155,10 +246,13 @@ export async function createWorldRenderer(parentElement, { planet, species, anim
     update,
     setPicking(value) {
       picking = value
-      planetSprite.cursor = value ? 'crosshair' : 'default'
-      markers.eventMode = value ? 'none' : 'auto'
+    },
+    zoomBy: (factor) => zoomAt(factor),
+    setReducedMotion(value) {
+      calm = value
     },
     destroy() {
+      app.canvas.removeEventListener('wheel', onWheel)
       app.destroy(true, { children: true })
     },
   }

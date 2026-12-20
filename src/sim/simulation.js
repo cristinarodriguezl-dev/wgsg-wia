@@ -160,7 +160,7 @@ function simulateDay(state) {
 
     // Comer: una ración por cabeza y día. Lo que sobra se guarda (con un límite).
     s.food += food - s.population
-    s.food = Math.min(s.food, s.population * 12)
+    s.food = Math.min(s.food, s.population * 12 * mods.storeCap)
 
     if (s.food < 0) {
       // Hambre: muere parte de los que no han comido.

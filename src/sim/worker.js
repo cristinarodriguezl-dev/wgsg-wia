@@ -9,9 +9,13 @@ const DAY_MS = (TICKS_PER_DAY / TICKS_PER_SECOND) * 1000
 
 let state = null
 let intervalId = null
+// Velocidad del tiempo: 0 es pausa; 2 y 4 hacen 2 o 4 ticks de golpe en cada vuelta.
+// Así la pantalla recibe el estado siempre al mismo ritmo, vaya rápido o lento.
+let speed = 1
 
 function tick() {
-  step(state)
+  if (speed === 0) return
+  for (let i = 0; i < speed; i++) step(state)
   self.postMessage({ type: 'state', state })
 }
 
@@ -47,12 +51,14 @@ self.onmessage = (event) => {
     case 'new':
       // Mundo recién creado en los editores.
       state = createInitialState(message.world)
+      speed = 1
       self.postMessage({ type: 'state', state })
       start()
       break
     case 'load': {
       // Partida guardada (las antiguas se completan con lo que les falte).
       state = upgradeState(message.state)
+      speed = 1
       const welcome = catchUp(message.awayMs ?? 0)
       self.postMessage({ type: 'state', state })
       if (welcome) self.postMessage({ type: 'welcome', welcome })
@@ -64,6 +70,9 @@ self.onmessage = (event) => {
       if (!state) break
       applyAction(state, message.action)
       self.postMessage({ type: 'state', state })
+      break
+    case 'speed':
+      speed = message.speed
       break
     case 'stop':
       stop()

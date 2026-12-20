@@ -20,6 +20,7 @@ import {
   HUT_CANVAS_W,
   HUT_VARIANTS,
   MAP_SIZE,
+  screenToTile,
   PROP_ANCHOR_Y,
   PROP_CANVAS,
   TEMPLE_ANCHOR_Y,
@@ -34,7 +35,9 @@ const VIEW_H = 480
 const MAX_VISIBLE = 8
 const WALKER_SIZE = 22
 
-export async function createSettlementRenderer(parentElement, { settlement, species, planet, nearbyAnimals }) {
+// onTap recibe qué has pulsado (una casa, un habitante, el suelo...) y dónde, para enseñar su bocadillo.
+export async function createSettlementRenderer(parentElement, { settlement, species, planet, nearbyAnimals, onTap, reducedMotion = false }) {
+  let calm = reducedMotion
   const app = new Application()
   await app.init({ width: VIEW_W, height: VIEW_H, background: '#16141b', antialias: true })
 
@@ -54,22 +57,46 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
 
   // La vista empieza centrada en la plaza.
   const plaza = tileToScreen(layout.center.i, layout.center.j)
+  // Zoom: no se puede alejar tanto que se vea el borde del mapa.
+  const MIN_ZOOM = Math.max(0.6, VIEW_W / CANVAS_W, VIEW_H / CANVAS_H)
+  const MAX_ZOOM = 2.5
   const clampMap = () => {
-    map.x = Math.min(0, Math.max(VIEW_W - CANVAS_W, map.x))
-    map.y = Math.min(0, Math.max(VIEW_H - CANVAS_H, map.y))
+    map.x = Math.min(0, Math.max(VIEW_W - CANVAS_W * map.scale.x, map.x))
+    map.y = Math.min(0, Math.max(VIEW_H - CANVAS_H * map.scale.y, map.y))
   }
   map.position.set(VIEW_W / 2 - plaza.x, VIEW_H / 2 - plaza.y)
   clampMap()
 
-  // Arrastrar para mover la vista.
+  // Acerca o aleja manteniendo quieto el punto (px, py) de la pantalla.
+  function zoomAt(factor, px = VIEW_W / 2, py = VIEW_H / 2) {
+    const old = map.scale.x
+    const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, old * factor))
+    map.x = px - ((px - map.x) * next) / old
+    map.y = py - ((py - map.y) * next) / old
+    map.scale.set(next)
+    clampMap()
+  }
+  const onWheel = (e) => {
+    e.preventDefault()
+    const rect = app.canvas.getBoundingClientRect()
+    zoomAt(e.deltaY < 0 ? 1.15 : 1 / 1.15, ((e.clientX - rect.left) * VIEW_W) / rect.width, ((e.clientY - rect.top) * VIEW_H) / rect.height)
+  }
+  app.canvas.addEventListener('wheel', onWheel, { passive: false })
+
+  // Arrastrar mueve la vista; pulsar sin arrastrar es "tocar" lo que haya debajo.
   app.stage.eventMode = 'static'
   app.stage.hitArea = app.screen
   let drag = null
-  app.stage.on('pointerdown', (e) => (drag = { x: e.global.x - map.x, y: e.global.y - map.y }))
-  app.stage.on('pointerup', () => (drag = null))
+  app.stage.on('pointerdown', (e) => (drag = { x: e.global.x - map.x, y: e.global.y - map.y, startX: e.global.x, startY: e.global.y, moved: false }))
+  app.stage.on('pointerup', (e) => {
+    if (drag && !drag.moved) handleTap(e.global.x, e.global.y)
+    drag = null
+  })
   app.stage.on('pointerupoutside', () => (drag = null))
   app.stage.on('pointermove', (e) => {
     if (!drag) return
+    if (Math.hypot(e.global.x - drag.startX, e.global.y - drag.startY) > 5) drag.moved = true
+    if (!drag.moved) return
     map.position.set(e.global.x - drag.x, e.global.y - drag.y)
     clampMap()
   })
@@ -93,6 +120,7 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
     hutSprites = layout.huts.map((h, n) => {
       blocked[h.j * MAP_SIZE + h.i] = 1
       const sprite = new Sprite(hutTextures[(h.i * 7 + h.j * 3 + n) % HUT_VARIANTS])
+      sprite.info = { kind: 'hut' }
       sprite.width = HUT_CANVAS_W
       sprite.height = HUT_CANVAS_H
       sprite.anchor.set(HUT_ANCHOR_X / HUT_CANVAS_W, HUT_ANCHOR_Y / HUT_CANVAS_H)
@@ -102,10 +130,11 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
       actors.addChild(sprite)
       return sprite
     })
-    for (const [spot, texture] of [[layout.well, wellTexture], [layout.shrine, shrineTexture]]) {
+    for (const [spot, texture, kind] of [[layout.well, wellTexture, 'well'], [layout.shrine, shrineTexture, 'shrine']]) {
       if (!spot) continue
       blocked[spot.j * MAP_SIZE + spot.i] = 1
       const sprite = new Sprite(texture)
+      sprite.info = { kind }
       sprite.width = PROP_CANVAS
       sprite.height = PROP_CANVAS
       sprite.anchor.set(0.5, PROP_ANCHOR_Y / PROP_CANVAS)
@@ -119,6 +148,7 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
       const spot = layout.temple
       blocked[spot.j * MAP_SIZE + spot.i] = 1
       const sprite = new Sprite(templeTexture)
+      sprite.info = { kind: 'temple', built: Boolean(current.temple) }
       sprite.width = TEMPLE_CANVAS
       sprite.height = TEMPLE_CANVAS
       sprite.anchor.set(0.5, TEMPLE_ANCHOR_Y / TEMPLE_CANVAS)
@@ -242,7 +272,9 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
   function setVisibleCount(count) {
     while (villagers.length < count) {
       const start = layout.huts.length ? door(randomHut()) : { ...layout.center, i: layout.center.i + 1 }
-      villagers.push(makeWalker(speciesTexture, WALKER_SIZE, start, ROLE_ORDER[villagers.length], 1.1))
+      const walker = makeWalker(speciesTexture, WALKER_SIZE, start, ROLE_ORDER[villagers.length], 1.1)
+      walker.info = { kind: 'villager' }
+      villagers.push(walker)
     }
     while (villagers.length > count) actors.removeChild(villagers.pop())
   }
@@ -262,7 +294,11 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
         yield { wait: 2 + Math.random() * 5, pose: 'idle' }
       }
     }
-    for (let n = 0; n < (predator ? 1 : 4); n++) animals.push(makeWalker(texture, WALKER_SIZE * (predator ? 1.1 : 1), pick(), graze, predator ? 0.9 : 0.6))
+    for (let n = 0; n < (predator ? 1 : 4); n++) {
+      const walker = makeWalker(texture, WALKER_SIZE * (predator ? 1.1 : 1), pick(), graze, predator ? 0.9 : 0.6)
+      walker.info = { kind: 'animal', name: animal.name }
+      animals.push(walker)
+    }
   }
 
   function update(next) {
@@ -327,7 +363,7 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
 
   app.ticker.add((ticker) => {
     const dt = Math.min(0.1, ticker.deltaMS / 1000)
-    if (rain.visible) {
+    if (rain.visible && !calm) {
       for (const drop of drops) {
         drop.y += drop.speed * dt
         drop.x -= drop.speed * dt * 0.2
@@ -337,10 +373,33 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
         }
       }
     }
-    strikeTime = Math.max(0, strikeTime - dt)
+    strikeTime = calm ? 0 : Math.max(0, strikeTime - dt)
     flash.alpha = strikeTime > 0.45 ? 0.7 : strikeTime * 0.4
     bolt.alpha = strikeTime > 0.2 ? 1 : strikeTime * 5
   })
+
+  // ---------- Tocar cosas ----------
+  // Se mira de lo más cercano a lo más lejano: primero quien camina, luego los edificios y al final el suelo.
+  function hits(sprite, x, y, shrink) {
+    if (!sprite.visible) return false
+    const b = sprite.getBounds()
+    const padX = b.width * shrink
+    return x > b.x + padX && x < b.x + b.width - padX && y > b.y + b.height * shrink && y < b.y + b.height
+  }
+  function handleTap(x, y) {
+    const walkers = [...villagers, ...animals].filter((w) => w.visible).sort((a, b) => b.zIndex - a.zIndex)
+    const walker = walkers.find((w) => hits(w, x, y, 0.1))
+    if (walker) return onTap?.({ ...walker.info, x, y })
+    const building = [...hutSprites].sort((a, b) => b.zIndex - a.zIndex).find((sprite) => hits(sprite, x, y, 0.22))
+    if (building) return onTap?.({ ...building.info, x, y })
+    const tile = screenToTile((x - map.x) / map.scale.x, (y - map.y) / map.scale.y)
+    if (Math.abs(tile.i - layout.center.i) <= 1 && Math.abs(tile.j - layout.center.j) <= 1) return onTap?.({ kind: 'campfire', x, y })
+    if (layout.fields.some((f) => tile.i >= f.i && tile.i <= f.i + 1 && tile.j >= f.j && tile.j <= f.j + 1)) return onTap?.({ kind: 'field', x, y })
+    const t = tiles[tile.j * MAP_SIZE + tile.i]
+    if (!t) return onTap?.({ kind: 'none', x, y })
+    const cleared = Math.max(Math.abs(tile.i - layout.center.i), Math.abs(tile.j - layout.center.j)) <= 13
+    onTap?.({ kind: 'terrain', terrain: t.type === 'forest' && cleared ? 'grass' : t.type, x, y })
+  }
 
   update(settlement)
 
@@ -402,7 +461,8 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
       let lift = 0
       let squash = 1
       let tilt = 0
-      if (walker.path) lift = Math.abs(Math.sin(walker.phase * 8)) * 2
+      if (calm) lift = 0
+      else if (walker.path) lift = Math.abs(Math.sin(walker.phase * 8)) * 2
       else if (walker.pose === 'work') lift = Math.abs(Math.sin(walker.phase * 5)) * 1.2
       else if (walker.pose === 'pray') tilt = (0.15 + Math.sin(walker.phase * 1.5) * 0.12) * (walker.facing === 1 ? 1 : -1)
       else if (walker.pose === 'sit') squash = 0.88 + Math.sin(walker.phase * 1.2) * 0.01
@@ -421,7 +481,13 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
 
   return {
     update,
+    zoomBy: (factor) => zoomAt(factor),
+    // Sin destellos ni saltitos: para quien se marea o le molestan las animaciones.
+    setReducedMotion(value) {
+      calm = value
+    },
     destroy() {
+      app.canvas.removeEventListener('wheel', onWheel)
       app.destroy(true, { children: true })
     },
   }
