@@ -1,28 +1,39 @@
 import { useEffect, useRef } from 'react'
 import { createWorldRenderer } from '../render/worldRenderer.js'
 
-// Hueco donde PixiJS dibuja el mundo.
-// Se vuelve a crear solo si cambia el mundo (planeta, especie o animales).
-export default function WorldView({ world }) {
+// Hueco donde PixiJS dibuja el planeta.
+// Se vuelve a crear solo si cambia el mundo; en cada tick solo se actualizan los marcadores.
+export default function WorldView({ world, simState, onSelectSettlement }) {
   const containerRef = useRef(null)
+  const rendererRef = useRef(null)
+  const stateRef = useRef(simState)
+  const selectRef = useRef(onSelectSettlement)
+  const ready = Boolean(simState)
 
   useEffect(() => {
-    let renderer = null
-    let cancelled = false
+    stateRef.current = simState
+    selectRef.current = onSelectSettlement
+    rendererRef.current?.update(simState)
+  })
 
-    createWorldRenderer(containerRef.current, world).then((created) => {
+  useEffect(() => {
+    if (!ready) return
+    let cancelled = false
+    createWorldRenderer(containerRef.current, world, stateRef.current, (id) => selectRef.current(id)).then((created) => {
       if (cancelled) {
         created.destroy()
       } else {
-        renderer = created
+        rendererRef.current = created
+        created.update(stateRef.current)
       }
     })
 
     return () => {
       cancelled = true
-      renderer?.destroy()
+      rendererRef.current?.destroy()
+      rendererRef.current = null
     }
-  }, [world])
+  }, [world, ready])
 
   return <div className="world-view" ref={containerRef} />
 }

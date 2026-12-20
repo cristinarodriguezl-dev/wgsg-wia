@@ -2,33 +2,36 @@ import { useEffect, useState } from 'react'
 import {
   BODY_OPTIONS,
   CREATURE_COLORS,
-  EXTRA_SLOTS,
   TRAITS,
   TRAIT_BUDGET,
   TRAIT_MAX,
   TRAIT_MIN,
 } from '../data/creatureParts.js'
-import { availableExtraOptions } from '../render/creatureImage.js'
+import { availableVariants, findBody } from '../render/creatureImage.js'
 import CreaturePreview from './CreaturePreview.jsx'
 import WindowLayout from './WindowLayout.jsx'
 
 export default function CreatureEditor({ creature, onChange, onBack, onNext }) {
-  // Extras cuya imagen existe; los demás no se enseñan.
+  // Variantes cuya imagen existe; las demás no se enseñan.
   const [available, setAvailable] = useState(new Set())
   useEffect(() => {
-    availableExtraOptions().then(setAvailable)
+    availableVariants().then(setAvailable)
   }, [])
 
   const usedPoints = Object.values(creature.traits).reduce((sum, value) => sum + value, 0)
   const freePoints = TRAIT_BUDGET - usedPoints
   const canFinish = creature.name.trim().length > 0
-  const extraSlots = EXTRA_SLOTS.map((slot) => ({
-    ...slot,
-    options: slot.options.filter((o) => available.has(o.id + '@' + slot.key)),
-  })).filter((slot) => slot.options.length > 0)
+  const body = findBody(creature.parts.body)
+  const variants = body.variants.filter((v) => available.has(body.id + '-' + v.id))
 
-  function setPart(slotKey, optionId) {
-    onChange({ ...creature, parts: { ...creature.parts, [slotKey]: optionId } })
+  function setBody(id) {
+    // Si el cuerpo nuevo tiene la misma variante (p. ej. "con cuernos"), se mantiene.
+    const keep = findBody(id).variants.some((v) => v.id === creature.parts.variant)
+    onChange({ ...creature, parts: { body: id, variant: keep ? creature.parts.variant : 'none' } })
+  }
+
+  function setVariant(id) {
+    onChange({ ...creature, parts: { ...creature.parts, variant: id } })
   }
 
   function setColor(which, hex) {
@@ -75,7 +78,7 @@ export default function CreatureEditor({ creature, onChange, onBack, onNext }) {
                 <button
                   key={body.id}
                   className={creature.parts.body === body.id ? 'body-option selected' : 'body-option'}
-                  onClick={() => setPart('body', body.id)}
+                  onClick={() => setBody(body.id)}
                 >
                   <img src={body.src} alt="" />
                   <span>{body.label}</span>
@@ -84,22 +87,23 @@ export default function CreatureEditor({ creature, onChange, onBack, onNext }) {
             </div>
           </div>
 
-          {extraSlots.map((slot) => (
-            <div key={slot.key} className="field">
-              <span className="field-label">{slot.label}</span>
-              <div className="chips">
-                {[{ id: 'none', label: 'Nada' }, ...slot.options].map((option) => (
+          {variants.length > 0 && (
+            <div className="field">
+              <span className="field-label">Variante</span>
+              <div className="body-grid">
+                {[{ id: 'none', label: 'Básico', src: body.src }, ...variants].map((variant) => (
                   <button
-                    key={option.id}
-                    className={(creature.parts[slot.key] ?? 'none') === option.id ? 'chip selected' : 'chip'}
-                    onClick={() => setPart(slot.key, option.id)}
+                    key={variant.id}
+                    className={(creature.parts.variant ?? 'none') === variant.id ? 'body-option selected' : 'body-option'}
+                    onClick={() => setVariant(variant.id)}
                   >
-                    {option.label}
+                    <img src={variant.src} alt="" />
+                    <span>{variant.label}</span>
                   </button>
                 ))}
               </div>
             </div>
-          ))}
+          )}
 
           <div className="margin-spacer" />
           <button onClick={onBack}>Atrás</button>
@@ -119,7 +123,6 @@ export default function CreatureEditor({ creature, onChange, onBack, onNext }) {
           </label>
 
           {renderSwatches('main', 'Color')}
-          {extraSlots.length > 0 && renderSwatches('second', 'Color de los extras')}
 
           <div className="field">
             <span className="field-label">

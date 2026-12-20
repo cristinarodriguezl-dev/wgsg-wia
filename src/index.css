@@ -375,3 +375,68 @@ input[type='range'] {
   font-size: 2rem;
   margin-bottom: 8px;
 }
+
+/* Asentamientos y crónica */
+.settlement-list,
+.event-log {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+}
+
+.settlement-list {
+  max-height: 150px;
+}
+
+.event-log {
+  flex: 1;
+  min-height: 0;
+  font-size: 0.85rem;
+  gap: 6px;
+}
+
+.event-day {
+  color: var(--text-soft);
+  font-size: 0.78rem;
+}
+
+.link-button {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  font-size: 0.9rem;
+}
+
+.settlement-title {
+  margin-bottom: 0;
+}
+
+.settlement-stats {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 6px 12px;
+  margin: 8px 0 0;
+}
+
+.settlement-stats dt {
+  color: var(--text-soft);
+}
+
+.settlement-stats dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 600;
+}
+
+/* En la partida los márgenes miden lo mismo que la ventana y la crónica se desplaza. */
+.game-layout .margin {
+  height: 508px;
+  box-sizing: border-box;
+  min-height: 0;
+}
