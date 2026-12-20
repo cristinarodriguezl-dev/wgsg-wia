@@ -176,8 +176,9 @@ function bodyDef(id) {
       return {
         shapes: [
           ...tube([[56, 52], [62, 49], [60, 42]], taper(5.5, 1.5)),
-          ...tube([[56, 52], [28, 64], [28, 40]], taper(5.5, 9)),
-          ...tube([[50, 55], [29, 62], [30, 44]], taper(2.5, 5), { tone: 'belly', paint: true }),
+          // El cuerpo engorda hacia el medio y se estrecha en un cuello que sube hasta la cabeza.
+          ...tube([[56, 52], [24, 66], [25, 32]], (t) => (t < 0.55 ? 5.5 + 3.5 * (t / 0.55) : 9 - 3.8 * ((t - 0.55) / 0.45))),
+          ...tube([[50, 55], [27, 63], [27, 40]], (t) => (t < 0.6 ? 2.5 + 2.5 * (t / 0.6) : 5 - 2.5 * ((t - 0.6) / 0.4)), { tone: 'belly', paint: true }),
           ellipse(22, 25, 13, 11.5),
           ellipse(19, 31, 7, 4, 0, { tone: 'belly', paint: true }),
         ],
@@ -211,8 +212,8 @@ function bodyDef(id) {
           ...tube([[32, 46], [33, 54], [29, 61]], taper(5, 1.2)),
           ...tube([[42, 44], [46, 52], [42, 60]], taper(5, 1.2)),
           ellipse(32, 31, 16, 18),
-          ellipse(17, 38, 3.5, 6.5, 0.7, { group: 'armA' }),
-          ellipse(47, 38, 3.5, 6.5, -0.7, { group: 'armB' }),
+          ellipse(13.5, 42, 3.2, 6.5, 0.75, { group: 'armA' }),
+          ellipse(50.5, 42, 3.2, 6.5, -0.75, { group: 'armB' }),
         ],
         eyes: [[23, 27], [36, 27]],
         head: { x: 32, y: 25, top: 13, rx: 16 },
