@@ -190,12 +190,15 @@ function bodyDef(id) {
     case 'radial':
       return {
         shapes: [
-          ...tube([[22, 38], [17, 48], [20, 57]], taper(3.6, 1.6), { group: 't1' }),
-          ...tube([[44, 38], [49, 48], [45, 57]], taper(3.6, 1.6), { group: 't4' }),
+          // Los tentáculos nacen por debajo de la campana (van detrás de ella), así el borde
+          // de la campana los tapa y salen lejos de la cara. Los de los lados, más oscuros.
+          ...tube([[19, 36], [12, 47], [16, 57]], taper(3.4, 1.4), { group: 't1', tone: 'far' }),
+          ...tube([[45, 36], [52, 47], [48, 57]], taper(3.4, 1.4), { group: 't5', tone: 'far' }),
+          ...tube([[25, 38], [21, 50], [25, 60]], taper(3.8, 1.5), { group: 't2' }),
+          ...tube([[39, 38], [43, 50], [39, 60]], taper(3.8, 1.5), { group: 't4' }),
+          ...tube([[32, 39], [33, 50], [30, 61]], taper(3.8, 1.5), { group: 't3' }),
           ellipse(32, 28, 19, 15.5),
-          ellipse(32, 39, 15, 5, 0, { tone: 'belly', paint: true }),
-          ...tube([[28, 41], [25, 50], [28, 59]], taper(3.8, 1.6), { group: 't2' }),
-          ...tube([[37, 41], [40, 50], [36, 59]], taper(3.8, 1.6), { group: 't3' }),
+          ellipse(32, 40, 16, 4.5, 0, { tone: 'belly', paint: true }),
           ellipse(43, 18, 2.2, 1.6, 0, { tone: 'accent', paint: true }),
           ellipse(47, 24, 1.6, 1.3, 0, { tone: 'accent', paint: true }),
           ellipse(20, 17, 1.6, 1.3, 0, { tone: 'accent', paint: true }),
