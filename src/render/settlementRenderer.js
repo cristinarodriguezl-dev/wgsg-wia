@@ -3,7 +3,7 @@
 // sitio a otro. Se puede arrastrar para mirar alrededor.
 import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js'
 import { drawCreatureMini } from './pixelCreature.js'
-import { ART_SCALE, HOUSE_LOOKS, drawPixelHut, drawPixelShrine, drawPixelTemple, drawPixelWell, PIXEL_HUT, PIXEL_PROP, PIXEL_TEMPLE } from './pixelArt.js'
+import { ART_SCALE, HOUSE_LOOKS, drawPixelHut, drawPixelShrine, drawPixelTemple, drawPixelWell, PIXEL_HUT, PIXEL_SHRINE, PIXEL_TEMPLE, PIXEL_WELL } from './pixelArt.js'
 import {
   buildLayout,
   buildTerrain,
@@ -97,7 +97,7 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
     texture.source.scaleMode = 'nearest'
     return texture
   }
-  // Coloca un dibujo de pixel art con su tamaño real (2 píxeles del mapa por píxel de dibujo).
+  // Coloca un dibujo de pixel art con su tamaño real (1 píxel del mapa por píxel de dibujo).
   const placeArt = (sprite, art) => {
     sprite.width = art.w * ART_SCALE
     sprite.height = art.h * ART_SCALE
@@ -116,42 +116,29 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
     tiles.forEach((t, k) => {
       if (t.type === 'water' || t.type === 'ice' || t.type === 'rock') blocked[k] = 1
     })
-    hutSprites = layout.huts.map((h) => {
-      blocked[h.j * MAP_SIZE + h.i] = 1
-      // Cada casa tiene su aspecto fijo (forma y colores), elegido al colocarla.
-      const sprite = new Sprite(hutTextures[h.look % HOUSE_LOOKS])
-      sprite.info = { kind: 'hut' }
-      placeArt(sprite, PIXEL_HUT)
-      const p = tileToScreen(h.i, h.j)
+    // Cada edificio se pone en el centro de lo que ocupa en el suelo, y todas esas casillas
+    // quedan bloqueadas para andar (solo se rodean).
+    const place = (spot, texture, art, info) => {
+      for (let a = 0; a < spot.size; a++) for (let b = 0; b < spot.size; b++) blocked[(spot.j - b) * MAP_SIZE + spot.i - a] = 1
+      const sprite = new Sprite(texture)
+      sprite.info = info
+      placeArt(sprite, art)
+      const p = tileToScreen(spot.center.i, spot.center.j)
       sprite.position.set(p.x, p.y)
-      sprite.zIndex = p.y
+      // Orden de dibujo: por la fila de delante del edificio, así tapa a quien pasa por detrás
+      // y quien pasa por delante lo tapa a él.
+      sprite.zIndex = tileToScreen(spot.i, spot.j).y - 1
       actors.addChild(sprite)
       return sprite
-    })
-    for (const [spot, texture, kind] of [[layout.well, wellTexture, 'well'], [layout.shrine, shrineTexture, 'shrine']]) {
-      if (!spot) continue
-      blocked[spot.j * MAP_SIZE + spot.i] = 1
-      const sprite = new Sprite(texture)
-      sprite.info = { kind }
-      placeArt(sprite, PIXEL_PROP)
-      const p = tileToScreen(spot.i, spot.j)
-      sprite.position.set(p.x, p.y)
-      sprite.zIndex = p.y
-      actors.addChild(sprite)
-      hutSprites.push(sprite)
     }
+    // Cada casa tiene su aspecto fijo (forma y colores), elegido al colocarla.
+    hutSprites = layout.huts.map((h) => place(h, hutTextures[h.look % HOUSE_LOOKS], PIXEL_HUT, { kind: 'hut' }))
+    if (layout.well) hutSprites.push(place(layout.well, wellTexture, PIXEL_WELL, { kind: 'well' }))
+    if (layout.shrine) hutSprites.push(place(layout.shrine, shrineTexture, PIXEL_SHRINE, { kind: 'shrine' }))
     if (layout.temple) {
-      const spot = layout.temple
-      blocked[spot.j * MAP_SIZE + spot.i] = 1
-      const sprite = new Sprite(templeTexture)
-      sprite.info = { kind: 'temple', built: Boolean(current.temple) }
-      placeArt(sprite, PIXEL_TEMPLE)
+      const sprite = place(layout.temple, templeTexture, PIXEL_TEMPLE, { kind: 'temple', built: Boolean(current.temple) })
       // Mientras lo construyen se ve a medias.
       sprite.alpha = current.temple ? 1 : 0.45
-      const p = tileToScreen(spot.i, spot.j)
-      sprite.position.set(p.x, p.y)
-      sprite.zIndex = p.y
-      actors.addChild(sprite)
       hutSprites.push(sprite)
     }
   }
@@ -167,13 +154,13 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
   // Cada habitante visible tiene un papel. Su "guion" devuelve el siguiente paso:
   // ir a un sitio, quedarse un rato (con una postura) o meterse en casa.
   const randomHut = () => layout.huts[Math.floor(Math.random() * layout.huts.length)]
-  const door = (h) => ({ i: h.i, j: h.j + 1 })
-  const front = (spot) => ({ i: spot.i, j: spot.j + 1 })
+  const door = (h) => h.door
+  const front = (spot) => spot.door
   const firePlace = (k) => {
     const angle = (k / 3) * Math.PI * 2 + 0.6
     return { i: layout.center.i + Math.cos(angle) * 1.1, j: layout.center.j + Math.sin(angle) * 1.1 }
   }
-  const lookAt = (target) => ({ lookI: target.i, lookJ: target.j })
+  const lookAt = (target) => ({ lookI: target.center?.i ?? target.i, lookJ: target.center?.j ?? target.j })
 
   // Va a casa, entra y se queda dentro un rato.
   // Sin casas espera un momento: así cada vuelta de una tarea avanza al menos un paso
@@ -468,7 +455,7 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
       let tilt = 0
       if (calm) lift = 0
       // Los saltitos van de píxel en píxel del dibujo, para no romper el pixel art.
-      else if (walker.path) lift = Math.round(Math.abs(Math.sin(walker.phase * 8)) * 1.5) * ART_SCALE
+      else if (walker.path) lift = Math.round(Math.abs(Math.sin(walker.phase * 8)) * 2) * ART_SCALE
       else if (walker.pose === 'work') lift = Math.abs(Math.sin(walker.phase * 5)) * 1.2
       else if (walker.pose === 'pray') tilt = (0.15 + Math.sin(walker.phase * 1.5) * 0.12) * (walker.facing === 1 ? 1 : -1)
       else if (walker.pose === 'sit') squash = 0.88 + Math.sin(walker.phase * 1.2) * 0.01

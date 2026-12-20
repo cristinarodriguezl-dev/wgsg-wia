@@ -120,41 +120,65 @@ export function buildLayout(tiles, settlement) {
       }
     }
   }
-  // Pozo y altar junto a la plaza (con su casilla de delante libre para ponerse a usarlos).
-  const spotNear = (preferred) => {
+  // Pozo, altar y templo junto a la plaza; casas más afuera. Cada edificio ocupa en el suelo
+  // lo mismo que su dibujo (casa 2x2 casillas, templo 3x3, pozo y altar 1) y alrededor deja
+  // al menos una casilla libre, así nada se pisa y siempre se puede pasar entre ellos.
+  // (i, j) es la casilla de delante a la derecha del edificio; la puerta mira hacia abajo a la izquierda
+  // y la casilla de delante de la puerta (door) se queda libre para llegar andando.
+  const solid = new Set() // casillas ocupadas por edificios
+  const structure = (i, j, size) => {
+    const back = Math.floor((size - 1) / 2)
+    return { i, j, size, door: { i: i - back, j: j + 1 }, center: { i: i - (size - 1) / 2, j: j - (size - 1) / 2 } }
+  }
+  const footprint = (i, j, size) => {
+    const cells = []
+    for (let a = 0; a < size; a++) for (let b = 0; b < size; b++) cells.push([i - a, j - b])
+    return cells
+  }
+  const fits = (s, margin, minRing) => {
+    const cells = footprint(s.i, s.j, s.size)
+    if (!cells.every(([a, b]) => free(a, b) && Math.max(Math.abs(a - c), Math.abs(b - c)) >= minRing)) return false
+    if (!free(s.door.i, s.door.j)) return false
+    for (let a = s.i - s.size + 1 - margin; a <= s.i + margin; a++) {
+      for (let b = s.j - s.size + 1 - margin; b <= s.j + margin; b++) if (solid.has(key(a, b))) return false
+    }
+    return true
+  }
+  const build = (s) => {
+    footprint(s.i, s.j, s.size).forEach(([a, b]) => {
+      used.add(key(a, b))
+      solid.add(key(a, b))
+    })
+    used.add(key(s.door.i, s.door.j))
+    return s
+  }
+  const spotNear = (preferred, size, margin = 1) => {
     for (const [i, j] of [preferred, ...ring]) {
-      if (free(i, j) && free(i, j + 1)) {
-        used.add(key(i, j))
-        used.add(key(i, j + 1))
-        return { i, j }
-      }
+      const s = structure(i, j, size)
+      if (fits(s, margin, 2)) return build(s)
     }
     return null
   }
-  const well = spotNear([c - 2, c - 1])
+  const well = spotNear([c - 2, c - 1], 1)
   // El altar solo aparece cuando la especie ya conoce al jugador (paso 4: relación con el dios).
-  const shrine = settlement.knowsGod ? spotNear([c + 1, c - 3]) : null
-  // El templo, cuando te lo construyen (también mientras lo levantan).
-  const temple = settlement.knowsGod && (settlement.temple || settlement.effects?.build) ? spotNear([c + 3, c - 1]) : null
+  const shrine = settlement.knowsGod ? spotNear([c + 1, c - 3], 1) : null
+  // El templo, cuando te lo construyen (también mientras lo levantan), con más espacio alrededor.
+  const temple = settlement.knowsGod && (settlement.temple || settlement.effects?.build) ? spotNear([c + 4, c], 3, 2) : null
 
-  // Casas: una casilla libre con otra libre delante de la puerta (que mira hacia abajo a la izquierda).
-  // Entre dos casas siempre quedan al menos dos casillas, y el orden lleva un poco de azar fijo
+  // Casas: 2x2 casillas, nunca pegadas a la plaza (queda un anillo para andar alrededor).
+  // Entre dos casas se dejan dos casillas si cabe (si no, una), y el orden lleva un poco de azar fijo
   // (según la casilla) para que no salgan en filas perfectas.
   const jitter = (i, j) => ((Math.sin(i * 12.9898 + j * 78.233) * 43758.5453) % 1 + 1) % 1
-  const candidates = ring.filter(([, , r]) => r >= 3).sort((a, b) => a[2] + jitter(a[0], a[1]) * 2.5 - (b[2] + jitter(b[0], b[1]) * 2.5))
-  const tooClose = (i, j, gap) => huts.some((h) => Math.abs(h.i - i) < gap && Math.abs(h.j - j) < gap)
-  // Si en un sitio estrecho no cabe ninguna casa con tanta separación, se vuelve a probar
-  // con menos hueco, para que nunca quede una aldea sin casas.
-  for (const gap of [3, 2, 1]) {
+  const candidates = ring.filter(([, , r]) => r >= 4).sort((a, b) => a[2] + jitter(a[0], a[1]) * 2.5 - (b[2] + jitter(b[0], b[1]) * 2.5))
+  // Si en un sitio estrecho no cabe ninguna casa, se vuelve a probar con menos hueco,
+  // para que nunca quede una aldea sin casas.
+  for (const margin of [2, 1, 0]) {
     for (const [i, j] of candidates) {
       if (huts.length >= hutCount) break
-      if (free(i, j) && free(i, j + 1) && !tooClose(i, j, gap)) {
-        huts.push({ i, j, look: Math.floor(jitter(j, i) * 1000) })
-        used.add(key(i, j))
-        used.add(key(i, j + 1)) // delante de la puerta no se construye
-      }
+      const s = structure(i, j, 2)
+      if (fits(s, margin, 3)) huts.push({ ...build(s), look: Math.floor(jitter(j, i) * 1000) })
     }
-    if (huts.length) break
+    if (huts.length >= hutCount || (huts.length && margin === 1)) break
   }
 
   // Caminos: desde la plaza hasta cada puerta (y hasta el pozo, el altar y el templo)
@@ -167,7 +191,7 @@ export function buildLayout(tiles, settlement) {
     for (const [a, b] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
       const k = key(i + a, j + b)
       if (parent.has(k) || Math.max(Math.abs(i + a - c), Math.abs(j + b - c)) > CLEAR_RADIUS) continue
-      const isGoal = [...huts, well, shrine, temple].some((h) => h && h.i === i + a && h.j + 1 === j + b)
+      const isGoal = [...huts, well, shrine, temple].some((h) => h && h.door.i === i + a && h.door.j === j + b)
       if (!passable(i + a, j + b) && !isGoal) continue
       parent.set(k, [i, j])
       if (!isGoal) queue2.push([i + a, j + b])
@@ -176,7 +200,7 @@ export function buildLayout(tiles, settlement) {
   const pathSet = new Set()
   for (const h of [...huts, well, shrine, temple]) {
     if (!h) continue
-    let step = parent.get(key(h.i, h.j + 1)) ? [h.i, h.j + 1] : null
+    let step = parent.get(key(h.door.i, h.door.j)) ? [h.door.i, h.door.j] : null
     while (step && Math.max(Math.abs(step[0] - c), Math.abs(step[1] - c)) > 1) {
       pathSet.add(key(step[0], step[1]))
       step = parent.get(key(step[0], step[1]))
@@ -191,12 +215,13 @@ export function buildLayout(tiles, settlement) {
     if (fields.length >= fieldCount) break
     if (r < farthestHut + 2 || r > CLEAR_RADIUS - 1 || i % 3 !== 0 || j % 3 !== 0) continue
     const cells = [[i, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]]
-    if (cells.every(([a, b]) => free(a, b) && tileAt(tiles, a, b).type !== 'sand')) {
+    const nearBuilding = cells.some(([a, b]) => [-1, 0, 1].some((da) => [-1, 0, 1].some((db) => solid.has(key(a + da, b + db)))))
+    if (!nearBuilding && cells.every(([a, b]) => free(a, b) && tileAt(tiles, a, b).type !== 'sand')) {
       fields.push({ i, j })
       cells.forEach(([a, b]) => used.add(key(a, b)))
     }
   }
-  return { huts, fields, paths, well, shrine, temple, used, center: { i: c, j: c } }
+  return { huts, fields, paths, well, shrine, temple, used, solid, center: { i: c, j: c } }
 }
 
 // ---------- Dibujo ----------
@@ -367,8 +392,7 @@ export function drawBuildings(canvas, layout) {
   // (y con la plaza y las puertas), con los bordes suaves. Encima, alguna piedrecita.
   const key = (i, j) => i * 1000 + j
   const onPath = new Set(layout.paths.map((p) => key(p.i, p.j)))
-  const ends = new Set(layout.huts.map((h) => key(h.i, h.j + 1)))
-  for (const spot of [layout.well, layout.shrine, layout.temple]) if (spot) ends.add(key(spot.i, spot.j + 1))
+  const ends = new Set([...layout.huts, layout.well, layout.shrine, layout.temple].filter(Boolean).map((s) => key(s.door.i, s.door.j)))
   const c = layout.center
   const isRoad = (i, j) => onPath.has(key(i, j)) || ends.has(key(i, j)) || (Math.abs(i - c.i) <= 1 && Math.abs(j - c.j) <= 1)
   ctx.lineCap = 'round'
@@ -397,7 +421,7 @@ export function drawBuildings(canvas, layout) {
   }
   // Tierra delante de cada puerta.
   for (const h of layout.huts) {
-    const { x, y } = tileToScreen(h.i, h.j + 1)
+    const { x, y } = tileToScreen(h.door.i, h.door.j)
     ctx.fillStyle = 'rgba(150, 118, 82, 0.75)'
     diamond(ctx, x, y, TILE_W * 0.85, TILE_H * 0.85)
     ctx.fill()
@@ -683,9 +707,9 @@ function drawCampfire(ctx, center) {
   ctx.beginPath()
   ctx.ellipse(x, y, 40, 22, 0, 0, Math.PI * 2)
   ctx.fill()
-  // El dibujo mide 12 x 10 píxeles; en el mapa, cada uno ocupa 2.
+  // El dibujo mide 24 x 22 píxeles, uno por píxel del mapa.
   ctx.save()
   ctx.imageSmoothingEnabled = false
-  ctx.drawImage(campfireArt, Math.round(x - 12), Math.round(y - 14), 24, 20)
+  ctx.drawImage(campfireArt, Math.round(x - 9), Math.round(y - 17), 24, 22)
   ctx.restore()
 }
