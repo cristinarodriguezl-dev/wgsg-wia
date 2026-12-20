@@ -125,6 +125,8 @@ export function buildLayout(tiles, settlement) {
   const well = spotNear([c - 2, c - 1])
   // El altar solo aparece cuando la especie ya conoce al jugador (paso 4: relación con el dios).
   const shrine = settlement.knowsGod ? spotNear([c + 1, c - 3]) : null
+  // El templo, cuando te lo construyen (también mientras lo levantan).
+  const temple = settlement.knowsGod && (settlement.temple || settlement.effects?.build) ? spotNear([c + 3, c - 1]) : null
 
   // Casas: una casilla libre con otra libre delante de la puerta (que mira hacia abajo a la izquierda), dejando calles.
   for (const [i, j] of ring) {
@@ -146,7 +148,7 @@ export function buildLayout(tiles, settlement) {
       cells.forEach(([a, b]) => used.add(key(a, b)))
     }
   }
-  return { huts, fields, well, shrine, used, center: { i: c, j: c } }
+  return { huts, fields, well, shrine, temple, used, center: { i: c, j: c } }
 }
 
 // ---------- Dibujo ----------
@@ -875,6 +877,79 @@ export function drawShrineCanvas() {
   ctx.fillRect(x - 2, y - 2.5, 1.3, 1.3)
   ctx.fillStyle = '#d9b84f'
   ctx.fillRect(x + 1, y - 2, 1.3, 1.3)
+  return canvas
+}
+
+// Templo de piedra con columnas y tejado a dos aguas, en perspectiva como las casas.
+export const TEMPLE_CANVAS = 64
+export const TEMPLE_ANCHOR_Y = 46
+
+export function drawTempleCanvas() {
+  const canvas = document.createElement('canvas')
+  canvas.width = TEMPLE_CANVAS * 2
+  canvas.height = TEMPLE_CANVAS * 2
+  const ctx = canvas.getContext('2d')
+  ctx.scale(2, 2)
+  const ox = TEMPLE_CANVAS / 2
+  const oy = TEMPLE_ANCHOR_Y
+  const k = 11
+  // (u, v, altura) a pantalla: u va abajo a la derecha y v abajo a la izquierda.
+  const P = (u, v, h) => [ox + (u - v) * k, oy + ((u + v) * k) / 2 - h]
+  const poly = (points, fill) => {
+    ctx.fillStyle = fill
+    ctx.beginPath()
+    points.forEach(([u, v, h], n) => (n ? ctx.lineTo(...P(u, v, h)) : ctx.moveTo(...P(u, v, h))))
+    ctx.closePath()
+    ctx.fill()
+  }
+  // Sombra.
+  ctx.fillStyle = 'rgba(10, 15, 5, 0.3)'
+  ctx.beginPath()
+  ctx.ellipse(ox + 4, oy + 2, 28, 13, 0, 0, Math.PI * 2)
+  ctx.fill()
+  // Escalinata y plataforma.
+  const base = 4
+  poly([[1.15, -1.15, 0], [1.15, 1.15, 0], [1.15, 1.15, base], [1.15, -1.15, base]], '#8a8170')
+  poly([[-1.15, 1.15, 0], [1.15, 1.15, 0], [1.15, 1.15, base], [-1.15, 1.15, base]], '#a59b88')
+  poly([[-1.15, -1.15, base], [1.15, -1.15, base], [1.15, 1.15, base], [-1.15, 1.15, base]], '#cfc6b2')
+  // Muro del fondo (la sala) en sombra.
+  const top = base + 15
+  poly([[-0.8, -0.8, base], [0.8, -0.8, base], [0.8, -0.8, top], [-0.8, -0.8, top]], '#9b917e')
+  poly([[-0.8, -0.8, base], [-0.8, 0.8, base], [-0.8, 0.8, top], [-0.8, -0.8, top]], '#b4aa96')
+  // Luz cálida dentro.
+  const [gx, gy] = P(-0.4, -0.4, base + 6)
+  const glow = ctx.createRadialGradient(gx, gy, 0, gx, gy, 10)
+  glow.addColorStop(0, 'rgba(255, 215, 140, 0.7)')
+  glow.addColorStop(1, 'rgba(255, 215, 140, 0)')
+  ctx.fillStyle = glow
+  ctx.beginPath()
+  ctx.arc(gx, gy, 10, 0, Math.PI * 2)
+  ctx.fill()
+  // Columnas: primero las de atrás.
+  const columns = [[-0.85, -0.85], [0.85, -0.85], [-0.85, 0.85], [0, 0.85], [0.85, 0], [0.85, 0.85]]
+  columns.sort((a, b) => a[0] + a[1] - (b[0] + b[1]))
+  for (const [u, v] of columns) {
+    const [x, y] = P(u, v, base)
+    const shade = ctx.createLinearGradient(x - 2.2, 0, x + 2.2, 0)
+    shade.addColorStop(0, '#ece4d2')
+    shade.addColorStop(1, '#9c927f')
+    ctx.fillStyle = shade
+    ctx.fillRect(x - 2.2, y - 15, 4.4, 15)
+    ctx.fillStyle = '#ddd4c0'
+    ctx.fillRect(x - 2.8, y - 16, 5.6, 1.6)
+  }
+  // Tejado a dos aguas con la cumbrera a lo largo de u.
+  const eave = top
+  const ridge = top + 8
+  poly([[-1.05, -1.05, eave], [1.05, -1.05, eave], [1.05, 0, ridge], [-1.05, 0, ridge]], '#8d5a43')
+  poly([[-1.05, 1.05, eave], [1.05, 1.05, eave], [1.05, 0, ridge], [-1.05, 0, ridge]], '#b4745a')
+  poly([[1.05, -1.05, eave], [1.05, 1.05, eave], [1.05, 0, ridge]], '#d8cdb8')
+  // Remate dorado en la punta.
+  const [rx, ry] = P(1.05, 0, ridge)
+  ctx.fillStyle = '#e8c36a'
+  ctx.beginPath()
+  ctx.arc(rx, ry - 1.5, 1.6, 0, Math.PI * 2)
+  ctx.fill()
   return canvas
 }
 

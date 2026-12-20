@@ -1,7 +1,7 @@
 // Vista de un asentamiento desde arriba en diagonal, al estilo de los juegos de construir ciudades:
 // el terreno y las chozas pintados en un canvas grande, y encima los habitantes yendo de un
 // sitio a otro. Se puede arrastrar para mirar alrededor.
-import { Application, Container, Sprite, Texture } from 'pixi.js'
+import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js'
 import { drawCreature } from './creatureImage.js'
 import {
   buildLayout,
@@ -11,6 +11,7 @@ import {
   drawBuildings,
   drawHutCanvas,
   drawShrineCanvas,
+  drawTempleCanvas,
   drawWellCanvas,
   drawTerrain,
   HUT_ANCHOR_X,
@@ -21,6 +22,8 @@ import {
   MAP_SIZE,
   PROP_ANCHOR_Y,
   PROP_CANVAS,
+  TEMPLE_ANCHOR_Y,
+  TEMPLE_CANVAS,
   tileToScreen,
 } from './settlementScene.js'
 import { findPath } from './pathfinding.js'
@@ -77,6 +80,8 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
   const hutTextures = Array.from({ length: HUT_VARIANTS }, (_, v) => Texture.from(drawHutCanvas(v)))
   const wellTexture = Texture.from(drawWellCanvas())
   const shrineTexture = Texture.from(drawShrineCanvas())
+  const templeTexture = Texture.from(drawTempleCanvas())
+  let current = settlement
   let hutSprites = []
   let blocked = new Uint8Array(MAP_SIZE * MAP_SIZE)
   function placeHuts() {
@@ -104,6 +109,21 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
       sprite.width = PROP_CANVAS
       sprite.height = PROP_CANVAS
       sprite.anchor.set(0.5, PROP_ANCHOR_Y / PROP_CANVAS)
+      const p = tileToScreen(spot.i, spot.j)
+      sprite.position.set(p.x, p.y)
+      sprite.zIndex = p.y
+      actors.addChild(sprite)
+      hutSprites.push(sprite)
+    }
+    if (layout.temple) {
+      const spot = layout.temple
+      blocked[spot.j * MAP_SIZE + spot.i] = 1
+      const sprite = new Sprite(templeTexture)
+      sprite.width = TEMPLE_CANVAS
+      sprite.height = TEMPLE_CANVAS
+      sprite.anchor.set(0.5, TEMPLE_ANCHOR_Y / TEMPLE_CANVAS)
+      // Mientras lo construyen se ve a medias.
+      sprite.alpha = current.temple ? 1 : 0.45
       const p = tileToScreen(spot.i, spot.j)
       sprite.position.set(p.x, p.y)
       sprite.zIndex = p.y
@@ -184,11 +204,16 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
           }
         }
       },
-    // Se acerca un momento a la hoguera y vuelve a otra casa.
+    // Se acerca un momento a la hoguera y vuelve a otra casa (o va a rezar si les pediste más adoración).
     visit: () =>
       function* () {
         for (;;) {
           yield* goHome()
+          if (current.effects?.worship && layout.shrine) {
+            yield { goto: { i: layout.shrine.i + 0.8, j: layout.shrine.j + 1 } }
+            yield { wait: 6 + Math.random() * 6, pose: 'pray', ...lookAt(layout.shrine) }
+            continue
+          }
           yield { goto: { i: layout.center.i + 1.6, j: layout.center.j + 0.4 } }
           yield { wait: 4 + Math.random() * 3, pose: 'idle', ...lookAt(layout.center) }
         }
@@ -241,16 +266,82 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
   }
 
   function update(next) {
+    const templeDone = current.temple !== next.temple
+    current = next
     setVisibleCount(Math.min(next.population, MAX_VISIBLE))
-    // Si ahora caben más (o menos) chozas o campos, se vuelve a pintar el lugar.
+    updateWeather(next)
+    // Si ahora caben más (o menos) chozas o campos, o aparece el altar o el templo, se vuelve a pintar el lugar.
     const nextLayout = buildLayout(tiles, next)
-    if (nextLayout.huts.length !== layout.huts.length || nextLayout.fields.length !== layout.fields.length) {
+    const changed =
+      nextLayout.huts.length !== layout.huts.length ||
+      nextLayout.fields.length !== layout.fields.length ||
+      Boolean(nextLayout.shrine) !== Boolean(layout.shrine) ||
+      Boolean(nextLayout.temple) !== Boolean(layout.temple) ||
+      templeDone
+    if (changed) {
       layout = nextLayout
       placeHuts()
       drawBuildings(buildingsCanvas, layout)
       buildingsTexture.source.update()
     }
   }
+  // ---------- Tiempo: lluvia, sol, sequía y rayos ----------
+  const weather = new Container()
+  weather.eventMode = 'none'
+  const tint = new Graphics().rect(0, 0, VIEW_W, VIEW_H).fill('#ffffff')
+  tint.alpha = 0
+  const drops = Array.from({ length: 90 }, () => {
+    const drop = new Graphics().moveTo(0, 0).lineTo(-2, 9).stroke({ width: 1, color: '#c9dcf2', alpha: 0.55 })
+    drop.position.set(Math.random() * VIEW_W, Math.random() * VIEW_H)
+    drop.speed = 380 + Math.random() * 160
+    return drop
+  })
+  const rain = new Container()
+  rain.addChild(...drops)
+  const flash = new Graphics().rect(0, 0, VIEW_W, VIEW_H).fill('#ffffff')
+  flash.alpha = 0
+  const bolt = new Graphics()
+  weather.addChild(tint, rain, bolt, flash)
+  app.stage.addChild(weather)
+  let lastStrike = settlement.strikeTick ?? 0
+  let strikeTime = 0
+
+  function updateWeather(next) {
+    const e = next.effects ?? {}
+    rain.visible = Boolean(e.rain || e.flood)
+    const look = e.flood ? ['#1d2a44', 0.28] : e.rain ? ['#2a3a5a', 0.18] : e.drought ? ['#d9a050', 0.2] : e.sun ? ['#ffd88a', 0.1] : ['#ffffff', 0]
+    tint.tint = look[0]
+    tint.alpha = look[1]
+    if ((next.strikeTick ?? 0) !== lastStrike) {
+      lastStrike = next.strikeTick
+      strikeTime = 0.6
+      // Un zigzag desde arriba hasta la plaza.
+      const target = tileToScreen(layout.center.i + 1, layout.center.j - 1)
+      const x = target.x + map.x
+      const y = target.y + map.y
+      bolt.clear().moveTo(x + 30, 0)
+      for (let n = 1; n <= 6; n++) bolt.lineTo(x + 30 - (30 * n) / 6 + (n % 2 ? 12 : -10), (y * n) / 6)
+      bolt.lineTo(x, y).stroke({ width: 3, color: '#fffbe8' })
+    }
+  }
+
+  app.ticker.add((ticker) => {
+    const dt = Math.min(0.1, ticker.deltaMS / 1000)
+    if (rain.visible) {
+      for (const drop of drops) {
+        drop.y += drop.speed * dt
+        drop.x -= drop.speed * dt * 0.2
+        if (drop.y > VIEW_H) {
+          drop.y = -10
+          drop.x = Math.random() * (VIEW_W + 60)
+        }
+      }
+    }
+    strikeTime = Math.max(0, strikeTime - dt)
+    flash.alpha = strikeTime > 0.45 ? 0.7 : strikeTime * 0.4
+    bolt.alpha = strikeTime > 0.2 ? 1 : strikeTime * 5
+  })
+
   update(settlement)
 
   // Avanza el guion de cada uno: andar por el camino, esperar con su postura o estar en casa.

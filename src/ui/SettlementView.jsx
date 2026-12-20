@@ -44,9 +44,9 @@ export default function SettlementView({ world, simState, settlementId }) {
       rendererRef.current?.destroy()
       rendererRef.current = null
     }
-    // Solo se recrea al cambiar de asentamiento.
+    // Solo se recrea al cambiar de asentamiento o si se muda a otro sitio.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settlementId, world])
+  }, [settlementId, world, settlement?.x, settlement?.y])
 
   return <div className="world-view" ref={containerRef} />
 }

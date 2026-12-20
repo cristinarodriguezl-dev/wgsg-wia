@@ -440,3 +440,134 @@ input[type='range'] {
   box-sizing: border-box;
   min-height: 0;
 }
+
+/* Relación con el dios */
+.bond-meters {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.8rem;
+}
+
+.bond-row {
+  display: grid;
+  grid-template-columns: 70px 1fr;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-soft);
+}
+
+.bond-bar {
+  height: 7px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.35);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+}
+
+.bond-fill {
+  height: 100%;
+  border-radius: 4px;
+  transition: width 0.4s;
+}
+
+.bond-faith {
+  background: linear-gradient(#f1d58a, #c9973f);
+}
+
+.bond-love {
+  background: linear-gradient(#f0a3a8, #c0636b);
+}
+
+.bond-fear {
+  background: linear-gradient(#9aa6c4, #5a6487);
+}
+
+.bond-fatigue {
+  background: linear-gradient(#b7ad9b, #7d7464);
+}
+
+.action-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.action-grid.three {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+
+.action-grid button {
+  padding: 5px 4px;
+}
+
+.effects {
+  color: #e8c36a;
+}
+
+.believer-mark {
+  color: #e8c36a;
+}
+
+.button-row {
+  display: flex;
+  gap: 8px;
+}
+
+.button-row button {
+  flex: 1;
+}
+
+.pending-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #6b5630;
+  background: linear-gradient(#4a3f30, #392f24);
+  font-size: 0.9rem;
+  line-height: 1.35;
+}
+
+.pending-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pending-options button {
+  flex: 1 1 auto;
+}
+
+.welcome-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 10, 16, 0.55);
+}
+
+.welcome-card {
+  width: 420px;
+  max-height: 420px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px 22px;
+  border-radius: 12px;
+  border: 1px solid var(--edge);
+  background: linear-gradient(var(--panel-top), var(--panel-bottom));
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6);
+}
+
+.welcome-card .event-log {
+  max-height: 160px;
+}
+
+button.compact {
+  padding: 5px 8px;
+  font-size: 0.85rem;
+}

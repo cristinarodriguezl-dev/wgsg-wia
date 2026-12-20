@@ -13,7 +13,7 @@ const SPECIES_SIZE = 46
 // Tamaño del marcador de un asentamiento según su etapa.
 const MARKER_SIZES = { camp: 18, village: 24, town: 30 }
 
-export async function createWorldRenderer(parentElement, { planet, species, animals }, initialState, onSelectSettlement) {
+export async function createWorldRenderer(parentElement, { planet, species, animals }, initialState, { onSelect, onPick }) {
   const app = new Application()
   await app.init({
     width: WIDTH,
@@ -34,6 +34,14 @@ export async function createWorldRenderer(parentElement, { planet, species, anim
   const planetSprite = new Sprite(Texture.from(planetCanvas))
   planetSprite.anchor.set(0.5)
   world.addChild(planetSprite)
+  // Pulsar el planeta sirve para elegir un sitio (por ejemplo, adónde mudarse).
+  let picking = false
+  planetSprite.eventMode = 'static'
+  planetSprite.on('pointertap', (e) => {
+    if (!picking) return
+    const p = world.toLocal(e.global)
+    onPick(p.x / PLANET_RADIUS, p.y / PLANET_RADIUS)
+  })
 
   // Zonas de animales: puntitos de colores que se mueven un poco dentro de su zona.
   // Hay más o menos puntitos según cuántos animales queden.
@@ -85,10 +93,10 @@ export async function createWorldRenderer(parentElement, { planet, species, anim
     marker.addChild(ring, sprite, label)
     marker.eventMode = 'static'
     marker.cursor = 'pointer'
-    marker.on('pointertap', () => onSelectSettlement(settlement.id))
+    marker.on('pointertap', () => onSelect(settlement.id))
     marker.phase = settlement.id * 0.7
     markers.addChild(marker)
-    return { marker, ring, sprite, label, stage: null }
+    return { marker, ring, sprite, label, stage: null, knows: null }
   }
 
   function update(state) {
@@ -101,12 +109,16 @@ export async function createWorldRenderer(parentElement, { planet, species, anim
         markerViews.set(settlement.id, view)
       }
       view.label.text = String(settlement.population)
+      // Si se han mudado, el marcador va con ellos.
+      view.marker.position.set(settlement.x * PLANET_RADIUS, settlement.y * PLANET_RADIUS)
       if (view.stage !== settlement.stage) {
         view.stage = settlement.stage
         const size = MARKER_SIZES[settlement.stage]
         view.sprite.width = size
         view.sprite.height = size
         view.ring.clear().ellipse(0, 0, size * 0.55, size * 0.2).fill({ color: '#f4ecd8', alpha: settlement.stage === 'camp' ? 0.15 : 0.3 })
+        // Los que te conocen llevan un aro dorado.
+        if (settlement.knowsGod) view.ring.ellipse(0, 0, size * 0.62, size * 0.24).stroke({ width: 1.5, color: '#e8c36a', alpha: 0.85 })
       }
     }
     for (const [id, view] of markerViews) {
@@ -141,6 +153,11 @@ export async function createWorldRenderer(parentElement, { planet, species, anim
 
   return {
     update,
+    setPicking(value) {
+      picking = value
+      planetSprite.cursor = value ? 'crosshair' : 'default'
+      markers.eventMode = value ? 'none' : 'auto'
+    },
     destroy() {
       app.destroy(true, { children: true })
     },

@@ -20,6 +20,7 @@ export default function App() {
   const [world, setWorld] = useState(null)
   const [simState, setSimState] = useState(null)
   const [status, setStatus] = useState('')
+  const [welcome, setWelcome] = useState(null)
 
   useEffect(() => {
     const worker = new Worker(new URL('./sim/worker.js', import.meta.url), {
@@ -28,6 +29,8 @@ export default function App() {
     worker.onmessage = (event) => {
       if (event.data.type === 'state') {
         setSimState(event.data.state)
+      } else if (event.data.type === 'welcome') {
+        setWelcome(event.data.welcome)
       }
     }
     workerRef.current = worker
@@ -51,17 +54,20 @@ export default function App() {
     setWorld(newWorld)
     setSimState(null)
     setStatus('')
+    setWelcome(null)
     workerRef.current.postMessage({ type: 'new', world: newWorld })
     setScreen('game')
   }
 
   async function continueGame() {
-    const saved = await loadGame(SAVE_SLOT)
-    if (!saved) return
+    const save = await loadGame(SAVE_SLOT)
+    if (!save) return
+    const saved = save.data
     setWorld({ planet: saved.planet, species: saved.species, animals: saved.animals })
-    setSimState(saved)
+    setSimState(null)
     setStatus('')
-    workerRef.current.postMessage({ type: 'load', state: saved })
+    setWelcome(null)
+    workerRef.current.postMessage({ type: 'load', state: saved, awayMs: Date.now() - (save.savedAt ?? Date.now()) })
     setScreen('game')
   }
 
@@ -69,6 +75,11 @@ export default function App() {
     await saveGame(SAVE_SLOT, simState)
     setHasSave(true)
     setStatus(`Guardado en el tick ${simState.tick}`)
+  }
+
+  // Lo que hace el jugador como dios se lo manda a la simulación.
+  function handleAction(action) {
+    workerRef.current.postMessage({ type: 'action', action })
   }
 
   function goToMenu() {
@@ -104,6 +115,9 @@ export default function App() {
           status={status}
           onSave={handleSave}
           onMenu={goToMenu}
+          onAction={handleAction}
+          welcome={welcome}
+          onCloseWelcome={() => setWelcome(null)}
         />
       )}
     </div>
