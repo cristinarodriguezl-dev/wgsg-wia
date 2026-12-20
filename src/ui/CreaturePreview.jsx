@@ -1,14 +1,13 @@
 import { useEffect, useRef } from 'react'
 import { drawPixelCreatureBig } from '../render/pixelCreature.js'
-import { drawPixelMini } from '../render/pixelArt.js'
 
-// Dibuja una criatura en pixel art: tu especie en grande y con detalle;
-// los animales, con su dibujo del mapa ampliado.
+// Dibuja una criatura en pixel art en grande: tu especie (teñida con sus colores)
+// o un animal (con su propio dibujo).
 export default function CreaturePreview({ creature, size = 120 }) {
   const canvasRef = useRef(null)
 
   useEffect(() => {
-    const source = creature.role ? drawPixelMini(creature).canvas : drawPixelCreatureBig(creature)
+    const source = drawPixelCreatureBig(creature)
     const target = canvasRef.current
     target.width = source.width
     target.height = source.height

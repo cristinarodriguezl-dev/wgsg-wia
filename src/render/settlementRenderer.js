@@ -2,7 +2,8 @@
 // el terreno y las chozas pintados en un canvas grande, y encima los habitantes yendo de un
 // sitio a otro. Se puede arrastrar para mirar alrededor.
 import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js'
-import { ART_SCALE, drawPixelMini, HOUSE_LOOKS, drawPixelHut, drawPixelShrine, drawPixelTemple, drawPixelWell, PIXEL_HUT, PIXEL_PROP, PIXEL_TEMPLE } from './pixelArt.js'
+import { drawCreatureMini } from './pixelCreature.js'
+import { ART_SCALE, HOUSE_LOOKS, drawPixelHut, drawPixelShrine, drawPixelTemple, drawPixelWell, PIXEL_HUT, PIXEL_PROP, PIXEL_TEMPLE } from './pixelArt.js'
 import {
   buildLayout,
   buildTerrain,
@@ -268,7 +269,7 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
 
   // Aspecto en pixel art: textura y tamaño en el mapa.
   const pixelLook = (creature) => {
-    const art = drawPixelMini(creature)
+    const art = drawCreatureMini(creature)
     return { texture: pixelTexture(art.canvas), w: art.w, h: art.h, anchorY: art.anchorY }
   }
   const speciesLook = pixelLook(species)

@@ -1,5 +1,5 @@
 // Animales predefinidos del ecosistema (no inteligentes).
-// Se dibujan en pixel art (src/render/pixelArt.js, MINI_ANIMALS) por su id.
+// Se dibujan en pixel art por su id (public/creatures/animals/ y public/creatures/mini/).
 
 export const PREDEFINED_ANIMALS = [
   {

@@ -1,6 +1,8 @@
-// Criaturas grandes en pixel art (editor, ficha y bocadillos).
+// Criaturas en pixel art, en dos tamaños: grandes (editor, ficha y bocadillos) y miniaturas
+// (mapa y aldea). Los animales tienen también su dibujo grande y su miniatura, sin teñir.
 //
-// Cada cuerpo es una imagen en pixel art a su tamaño real (public/creatures/{cuerpo}.png).
+// Cada cuerpo es una imagen en pixel art a su tamaño real: public/creatures/{cuerpo}.png
+// (grande), public/creatures/mini/{cuerpo}.png y public/creatures/animals/{animal}.png.
 // Al dibujarla se "tiñe" con el color elegido conservando su degradado: se pasa a Lab
 // (L = luz, a y b = color), se traslada el color medio de la imagen al elegido y se
 // mantiene la diferencia de cada píxel con la media (sombras, brillos, contorno).
@@ -23,24 +25,29 @@ const EYES = {
 }
 const EYE_DARK_LIMIT = 105 // por debajo de esta luz (0-255) un píxel del ojo es ojo, no piel
 
-const images = {}
+const BODIES = Object.keys(EYES)
+const ANIMALS = ['moss-deer', 'stalker', 'lantern']
+const images = { big: {}, mini: {}, animal: {} }
 
-// Carga las imágenes de los cuerpos una vez, antes de mostrar el juego.
+function loadImage(bucket, id, path) {
+  return new Promise((resolve) => {
+    const image = new Image()
+    image.onload = () => {
+      images[bucket][id] = image
+      resolve()
+    }
+    image.onerror = () => resolve()
+    image.src = `${import.meta.env.BASE_URL}creatures/${path}.png`
+  })
+}
+
+// Carga todas las imágenes una vez, antes de mostrar el juego (son pequeñas).
 export function loadCreatureSprites() {
-  return Promise.all(
-    Object.keys(EYES).map(
-      (id) =>
-        new Promise((resolve) => {
-          const image = new Image()
-          image.onload = () => {
-            images[id] = image
-            resolve()
-          }
-          image.onerror = () => resolve()
-          image.src = `${import.meta.env.BASE_URL}creatures/${id}.png`
-        }),
-    ),
-  )
+  return Promise.all([
+    ...BODIES.map((id) => loadImage('big', id, id)),
+    ...[...BODIES, ...ANIMALS].map((id) => loadImage('mini', id, `mini/${id}`)),
+    ...ANIMALS.map((id) => loadImage('animal', id, `animals/${id}`)),
+  ])
 }
 
 // ---------- Color ----------
@@ -83,9 +90,9 @@ const luma = (r, g, b) => 0.3 * r + 0.59 * g + 0.11 * b
 // ---------- Dibujo ----------
 
 // Qué píxeles son ojo: dentro del óvalo de cada ojo y oscuros. Devuelve, por píxel, qué ojo es (o -1).
-function eyeMap(id, px, w, h) {
+function eyeMap(eyeList, px, w, h) {
   const map = new Int8Array(w * h).fill(-1)
-  EYES[id].forEach(([cx, cy, rx, ry], n) => {
+  eyeList.forEach(([cx, cy, rx, ry], n) => {
     for (let y = Math.floor(cy - ry - 1); y <= cy + ry + 1; y++) {
       for (let x = Math.floor(cx - rx - 1); x <= cx + rx + 1; x++) {
         if (x < 0 || y < 0 || x >= w || y >= h) continue
@@ -100,9 +107,9 @@ function eyeMap(id, px, w, h) {
   return map
 }
 
-// Tiñe la imagen del cuerpo con el color del cuerpo y el de los ojos. Devuelve un canvas a tamaño real.
-function tintBody(id, mainHex, eyeHex) {
-  const image = images[id]
+// Tiñe una imagen con el color del cuerpo y el de los ojos (eyeList: dónde están los ojos;
+// vacío en las miniaturas, donde los ojos son de un píxel). Devuelve un canvas a tamaño real.
+function tintBody(image, eyeList, mainHex, eyeHex) {
   const w = image.width
   const h = image.height
   const canvas = document.createElement('canvas')
@@ -112,7 +119,7 @@ function tintBody(id, mainHex, eyeHex) {
   ctx.drawImage(image, 0, 0)
   const data = ctx.getImageData(0, 0, w, h)
   const px = data.data
-  const eyes = eyeMap(id, px, w, h)
+  const eyes = eyeMap(eyeList, px, w, h)
 
   // Color medio de la piel (sin contar los ojos).
   const lab = new Float32Array(w * h * 3)
@@ -140,7 +147,7 @@ function tintBody(id, mainHex, eyeHex) {
   const goalL = Math.min(targetL, 82) // los colores muy claros se bajan un poco para que se vea el volumen
 
   // Luz mínima y máxima de cada ojo (para saber qué es pupila y qué iris).
-  const eyeRange = EYES[id].map(() => [255, 0])
+  const eyeRange = eyeList.map(() => [255, 0])
   for (let k = 0; k < w * h; k++) {
     if (eyes[k] < 0) continue
     const l = luma(px[k * 4], px[k * 4 + 1], px[k * 4 + 2])
@@ -181,24 +188,53 @@ function tintBody(id, mainHex, eyeHex) {
 
 const cache = new Map()
 
-// Dibuja la criatura en un canvas cuadrado (56 x 56 píxeles de dibujo, ampliado 4 veces),
+// Imagen teñida (guardada para no repetir el trabajo).
+function tinted(size, id, main, eyes) {
+  const key = `${size}|${id}|${main}|${eyes}`
+  if (!cache.has(key)) cache.set(key, tintBody(images[size][id], size === 'big' ? EYES[id] : [], main, eyes))
+  return cache.get(key)
+}
+
+const bodyOf = (creature) => (creature.parts?.body in EYES ? creature.parts.body : 'biped')
+
+// Dibuja la criatura grande en un canvas cuadrado (56 x 56 píxeles de dibujo, ampliado 4 veces),
 // centrada y apoyada abajo. creature.parts.body elige el cuerpo; creature.colors.main y
-// creature.colors.eyes, los colores.
+// creature.colors.eyes, los colores. Los animales (con creature.role) usan su dibujo sin teñir.
 export function drawPixelCreatureBig(creature) {
-  const id = creature.parts?.body in EYES ? creature.parts.body : 'biped'
-  const main = creature.colors?.main ?? DEFAULT_COLOR
-  const eyes = creature.colors?.eyes ?? DEFAULT_EYE_COLOR
+  const animal = images.animal[creature.id]
+  const source = animal ?? (images.big[bodyOf(creature)] && tinted('big', bodyOf(creature), creature.colors?.main ?? DEFAULT_COLOR, creature.colors?.eyes ?? DEFAULT_EYE_COLOR))
+  const frame = Math.max(FRAME, source?.width ?? 0, source?.height ?? 0)
   const canvas = document.createElement('canvas')
-  canvas.width = FRAME * STORE
-  canvas.height = FRAME * STORE
-  if (!images[id]) return canvas
-  const key = `${id}|${main}|${eyes}`
-  if (!cache.has(key)) cache.set(key, tintBody(id, main, eyes))
-  const body = cache.get(key)
+  canvas.width = frame * STORE
+  canvas.height = frame * STORE
+  if (!source) return canvas
   const ctx = canvas.getContext('2d')
   ctx.imageSmoothingEnabled = false
-  const x = Math.floor((FRAME - body.width) / 2)
-  const y = FRAME - 1 - body.height
-  ctx.drawImage(body, x * STORE, y * STORE, body.width * STORE, body.height * STORE)
+  const x = Math.floor((frame - source.width) / 2)
+  const y = frame - 1 - source.height
+  ctx.drawImage(source, x * STORE, y * STORE, source.width * STORE, source.height * STORE)
   return canvas
+}
+
+// Miniatura para el mapa y la aldea: 1 píxel del dibujo = 1 píxel del mapa, con una sombra
+// suave debajo. Devuelve el canvas (ampliado 4 veces), su tamaño en el mapa (w, h) y dónde
+// quedan los pies (anchorY, de 0 a 1).
+export function drawCreatureMini(creature) {
+  const animal = images.mini[creature.id] && ANIMALS.includes(creature.id)
+  const source = animal ? images.mini[creature.id] : images.mini[bodyOf(creature)] && tinted('mini', bodyOf(creature), creature.colors?.main ?? DEFAULT_COLOR, DEFAULT_EYE_COLOR)
+  const w = source?.width ?? 16
+  const h = (source?.height ?? 16) + 2 // dos filas más para la sombra
+  const canvas = document.createElement('canvas')
+  canvas.width = w * STORE
+  canvas.height = h * STORE
+  const ctx = canvas.getContext('2d')
+  ctx.fillStyle = 'rgba(10, 15, 5, 0.3)'
+  ctx.beginPath()
+  ctx.ellipse((w / 2) * STORE, (h - 2.6) * STORE, w * 0.34 * STORE, 1.4 * STORE, 0, 0, Math.PI * 2)
+  ctx.fill()
+  if (source) {
+    ctx.imageSmoothingEnabled = false
+    ctx.drawImage(source, 0, 0, source.width * STORE, source.height * STORE)
+  }
+  return { canvas, w, h, anchorY: (h - 2.5) / h }
 }
