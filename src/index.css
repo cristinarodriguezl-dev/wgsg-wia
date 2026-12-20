@@ -7,7 +7,7 @@
   --panel-bottom: #2b2730;
   --edge: #1a181e;
 
-  font-family: system-ui, sans-serif;
+  font-family: Nunito, system-ui, sans-serif;
   color: var(--text);
   background: radial-gradient(ellipse at 50% 30%, #35303b 0%, #1d1b21 75%) fixed;
 }
@@ -31,7 +31,7 @@ p {
 h1,
 h2,
 h3 {
-  font-family: Georgia, 'Times New Roman', serif;
+  font-family: Nunito, system-ui, sans-serif;
   font-weight: normal;
   letter-spacing: 0.02em;
 }

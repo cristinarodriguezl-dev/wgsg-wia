@@ -2,14 +2,13 @@
 // en un canvas; después solo se mueven sprites, que es muy barato.
 import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js'
 import { drawPlanet } from './planetTexture.js'
-import { drawCreature } from './creatureImage.js'
+import { drawPixelCreature } from './pixelArt.js'
 
 const WIDTH = 640
 const HEIGHT = 480
 const PLANET_SIZE = 460
 const ZONE_RADIUS = 26
 const MAX_DOTS_PER_ZONE = 12
-const SPECIES_SIZE = 46
 // Tamaño del marcador de un asentamiento según su etapa.
 const MARKER_SIZES = { camp: 18, village: 24, town: 30 }
 
@@ -87,8 +86,9 @@ export async function createWorldRenderer(parentElement, { planet, species, anim
 
   // Asentamientos de tu especie: una criatura pequeña (más grande cuanto mayor es el sitio)
   // con su población debajo. Se pueden pulsar para verlos de cerca.
-  const speciesCanvas = await drawCreature(document.createElement('canvas'), species, SPECIES_SIZE * 2)
-  const speciesTexture = Texture.from(speciesCanvas)
+  // La especie, en el mismo pixel art que en la aldea (aquí se suaviza un poco al reducirla).
+  const speciesArt = drawPixelCreature(species)
+  const speciesTexture = Texture.from(speciesArt.canvas)
   const markers = new Container()
   world.addChild(markers)
   const markerViews = new Map()
@@ -98,12 +98,12 @@ export async function createWorldRenderer(parentElement, { planet, species, anim
     marker.position.set(settlement.x * PLANET_RADIUS, settlement.y * PLANET_RADIUS)
     const ring = new Graphics()
     const sprite = new Sprite(speciesTexture)
-    sprite.anchor.set(0.5, 0.92)
+    sprite.anchor.set(0.5, speciesArt.anchorY)
     const label = new Text({
       text: '',
       // Más resolución para que el número se lea nítido con zoom.
       resolution: 3,
-      style: { fill: '#f4ecd8', fontSize: 10, fontFamily: 'system-ui, sans-serif', fontWeight: '600', stroke: { color: '#14121a', width: 3 } },
+      style: { fill: '#f4ecd8', fontSize: 10, fontFamily: 'Nunito, system-ui, sans-serif', fontWeight: '700', stroke: { color: '#14121a', width: 3 } },
     })
     label.anchor.set(0.5, 0)
     label.y = 3
@@ -129,8 +129,8 @@ export async function createWorldRenderer(parentElement, { planet, species, anim
       if (view.stage !== settlement.stage) {
         view.stage = settlement.stage
         const size = MARKER_SIZES[settlement.stage]
-        view.sprite.width = size
         view.sprite.height = size
+        view.sprite.width = (size * speciesArt.w) / speciesArt.h
         view.ring.clear().ellipse(0, 0, size * 0.55, size * 0.2).fill({ color: '#f4ecd8', alpha: settlement.stage === 'camp' ? 0.15 : 0.3 })
         // Los que te conocen llevan un aro dorado.
         if (settlement.knowsGod) view.ring.ellipse(0, 0, size * 0.62, size * 0.24).stroke({ width: 1.5, color: '#e8c36a', alpha: 0.85 })

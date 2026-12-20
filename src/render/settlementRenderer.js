@@ -2,29 +2,16 @@
 // el terreno y las chozas pintados en un canvas grande, y encima los habitantes yendo de un
 // sitio a otro. Se puede arrastrar para mirar alrededor.
 import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js'
-import { drawCreature } from './creatureImage.js'
+import { ART_SCALE, drawPixelCreature, drawPixelHut, drawPixelShrine, drawPixelTemple, drawPixelWell, PIXEL_HUT, PIXEL_PROP, PIXEL_TEMPLE } from './pixelArt.js'
 import {
   buildLayout,
   buildTerrain,
   CANVAS_H,
   CANVAS_W,
   drawBuildings,
-  drawHutCanvas,
-  drawShrineCanvas,
-  drawTempleCanvas,
-  drawWellCanvas,
   drawTerrain,
-  HUT_ANCHOR_X,
-  HUT_ANCHOR_Y,
-  HUT_CANVAS_H,
-  HUT_CANVAS_W,
-  HUT_VARIANTS,
   MAP_SIZE,
   screenToTile,
-  PROP_ANCHOR_Y,
-  PROP_CANVAS,
-  TEMPLE_ANCHOR_Y,
-  TEMPLE_CANVAS,
   tileToScreen,
 } from './settlementScene.js'
 import { findPath } from './pathfinding.js'
@@ -33,7 +20,6 @@ const VIEW_W = 640
 const VIEW_H = 480
 // Solo se ven unos pocos habitantes, cada uno con una tarea (no deambulan).
 const MAX_VISIBLE = 8
-const WALKER_SIZE = 22
 
 // onTap recibe qué has pulsado (una casa, un habitante, el suelo...) y dónde, para enseñar su bocadillo.
 export async function createSettlementRenderer(parentElement, { settlement, species, planet, nearbyAnimals, onTap, reducedMotion = false }) {
@@ -104,10 +90,23 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
 
   // Casas: cada una es un sprite aparte, ordenado por profundidad junto a los habitantes,
   // así tapa a quien pasa por detrás.
-  const hutTextures = Array.from({ length: HUT_VARIANTS }, (_, v) => Texture.from(drawHutCanvas(v)))
-  const wellTexture = Texture.from(drawWellCanvas())
-  const shrineTexture = Texture.from(drawShrineCanvas())
-  const templeTexture = Texture.from(drawTempleCanvas())
+  // Los dibujos en pixel art se muestran sin suavizar ("nearest") para que los píxeles sigan nítidos.
+  const pixelTexture = (canvas) => {
+    const texture = Texture.from(canvas)
+    texture.source.scaleMode = 'nearest'
+    return texture
+  }
+  // Coloca un dibujo de pixel art con su tamaño real (2 píxeles del mapa por píxel de dibujo).
+  const placeArt = (sprite, art) => {
+    sprite.width = art.w * ART_SCALE
+    sprite.height = art.h * ART_SCALE
+    sprite.anchor.set(art.anchorX / art.w, art.anchorY / art.h)
+  }
+  const HUT_VARIANTS = 4
+  const hutTextures = Array.from({ length: HUT_VARIANTS }, (_, v) => pixelTexture(drawPixelHut(v)))
+  const wellTexture = pixelTexture(drawPixelWell())
+  const shrineTexture = pixelTexture(drawPixelShrine())
+  const templeTexture = pixelTexture(drawPixelTemple())
   let current = settlement
   let hutSprites = []
   let blocked = new Uint8Array(MAP_SIZE * MAP_SIZE)
@@ -121,9 +120,7 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
       blocked[h.j * MAP_SIZE + h.i] = 1
       const sprite = new Sprite(hutTextures[(h.i * 7 + h.j * 3 + n) % HUT_VARIANTS])
       sprite.info = { kind: 'hut' }
-      sprite.width = HUT_CANVAS_W
-      sprite.height = HUT_CANVAS_H
-      sprite.anchor.set(HUT_ANCHOR_X / HUT_CANVAS_W, HUT_ANCHOR_Y / HUT_CANVAS_H)
+      placeArt(sprite, PIXEL_HUT)
       const p = tileToScreen(h.i, h.j)
       sprite.position.set(p.x, p.y)
       sprite.zIndex = p.y
@@ -135,9 +132,7 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
       blocked[spot.j * MAP_SIZE + spot.i] = 1
       const sprite = new Sprite(texture)
       sprite.info = { kind }
-      sprite.width = PROP_CANVAS
-      sprite.height = PROP_CANVAS
-      sprite.anchor.set(0.5, PROP_ANCHOR_Y / PROP_CANVAS)
+      placeArt(sprite, PIXEL_PROP)
       const p = tileToScreen(spot.i, spot.j)
       sprite.position.set(p.x, p.y)
       sprite.zIndex = p.y
@@ -149,9 +144,7 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
       blocked[spot.j * MAP_SIZE + spot.i] = 1
       const sprite = new Sprite(templeTexture)
       sprite.info = { kind: 'temple', built: Boolean(current.temple) }
-      sprite.width = TEMPLE_CANVAS
-      sprite.height = TEMPLE_CANVAS
-      sprite.anchor.set(0.5, TEMPLE_ANCHOR_Y / TEMPLE_CANVAS)
+      placeArt(sprite, PIXEL_TEMPLE)
       // Mientras lo construyen se ve a medias.
       sprite.alpha = current.temple ? 1 : 0.45
       const p = tileToScreen(spot.i, spot.j)
@@ -252,10 +245,11 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
   // Orden en que aparecen según crece la población (como mucho MAX_VISIBLE).
   const ROLE_ORDER = [ROLES.fire(0), ROLES.water(), ROLES.fire(1), ROLES.field(), ROLES.pray(), ROLES.fire(2), ROLES.visit(), ROLES.field()]
 
-  function makeWalker(texture, size, start, script, speed) {
-    const sprite = new Sprite(texture)
-    sprite.anchor.set(0.5, 0.92)
-    sprite.baseSize = size
+  function makeWalker(look, start, script, speed) {
+    const sprite = new Sprite(look.texture)
+    sprite.anchor.set(0.5, look.anchorY)
+    sprite.baseW = look.w
+    sprite.baseH = look.h
     sprite.tile = { ...start }
     sprite.script = script()
     sprite.speed = speed
@@ -267,12 +261,17 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
     return sprite
   }
 
-  const speciesTexture = Texture.from(await drawCreature(document.createElement('canvas'), species, WALKER_SIZE * 3))
+  // Aspecto en pixel art: textura y tamaño en el mapa.
+  const pixelLook = (creature) => {
+    const art = drawPixelCreature(creature)
+    return { texture: pixelTexture(art.canvas), w: art.w, h: art.h, anchorY: art.anchorY }
+  }
+  const speciesLook = pixelLook(species)
   const villagers = []
   function setVisibleCount(count) {
     while (villagers.length < count) {
       const start = layout.huts.length ? door(randomHut()) : { ...layout.center, i: layout.center.i + 1 }
-      const walker = makeWalker(speciesTexture, WALKER_SIZE, start, ROLE_ORDER[villagers.length], 1.1)
+      const walker = makeWalker(speciesLook, start, ROLE_ORDER[villagers.length], 1.1)
       walker.info = { kind: 'villager' }
       villagers.push(walker)
     }
@@ -282,7 +281,7 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
   // Animales cercanos: presas pastando lejos de las chozas y algún depredador en el borde.
   const animals = []
   for (const { animal, role } of nearbyAnimals) {
-    const texture = Texture.from(await drawCreature(document.createElement('canvas'), animal, WALKER_SIZE * 3))
+    const look = pixelLook(animal)
     const predator = role === 'Depredador'
     const angle = Math.random() * Math.PI * 2
     const home = { i: MAP_SIZE / 2 + Math.cos(angle) * (predator ? 20 : 13), j: MAP_SIZE / 2 + Math.sin(angle) * (predator ? 20 : 13) }
@@ -295,7 +294,7 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
       }
     }
     for (let n = 0; n < (predator ? 1 : 4); n++) {
-      const walker = makeWalker(texture, WALKER_SIZE * (predator ? 1.1 : 1), pick(), graze, predator ? 0.9 : 0.6)
+      const walker = makeWalker(look, pick(), graze, predator ? 0.9 : 0.6)
       walker.info = { kind: 'animal', name: animal.name }
       animals.push(walker)
     }
@@ -462,15 +461,16 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
       let squash = 1
       let tilt = 0
       if (calm) lift = 0
-      else if (walker.path) lift = Math.abs(Math.sin(walker.phase * 8)) * 2
+      // Los saltitos van de píxel en píxel del dibujo, para no romper el pixel art.
+      else if (walker.path) lift = Math.round(Math.abs(Math.sin(walker.phase * 8)) * 1.5) * ART_SCALE
       else if (walker.pose === 'work') lift = Math.abs(Math.sin(walker.phase * 5)) * 1.2
       else if (walker.pose === 'pray') tilt = (0.15 + Math.sin(walker.phase * 1.5) * 0.12) * (walker.facing === 1 ? 1 : -1)
       else if (walker.pose === 'sit') squash = 0.88 + Math.sin(walker.phase * 1.2) * 0.01
-      walker.position.set(p.x, p.y - lift)
+      // Posición redondeada a píxeles enteros para que el pixel art no tiemble.
+      walker.position.set(Math.round(p.x), Math.round(p.y - lift))
       walker.rotation = tilt
-      const size = walker.baseSize ?? WALKER_SIZE
-      walker.height = size * squash
-      walker.width = size
+      walker.height = walker.baseH * squash
+      walker.width = walker.baseW
       // Las imágenes miran a la izquierda: se voltean al mirar a la derecha.
       walker.scale.x = Math.abs(walker.scale.x) * (walker.facing === 1 ? -1 : 1)
       walker.zIndex = p.y + 0.5
