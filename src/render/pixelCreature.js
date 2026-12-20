@@ -203,6 +203,8 @@ function bodyDef(id) {
         eyes: [[22, 26], [37, 26]],
         head: { x: 32, y: 28, top: 13, rx: 19 },
         back: [44, 24],
+        wingRoots: [[25, 24], [39, 24]],
+        wingSpan: 21,
         rear: [48, 34],
       }
     case 'ethereal':
@@ -218,6 +220,8 @@ function bodyDef(id) {
         eyes: [[23, 27], [36, 27]],
         head: { x: 32, y: 25, top: 13, rx: 16 },
         back: [42, 32],
+        wingRoots: [[26, 28], [38, 28]],
+        wingSpan: 19,
         rear: [44, 48],
       }
     case 'amorphous':
@@ -250,6 +254,8 @@ function bodyDef(id) {
         eyes: [[23, 26], [36, 26]],
         head: { x: 32, y: 27, top: 13.5, rx: 15.5 },
         back: [42, 39],
+        wingRoots: [[26, 40], [38, 40]],
+        wingSpan: 15,
         rear: [41, 50],
         tail: [[41, 50], [61, 56], [55, 35]],
       }
@@ -265,14 +271,17 @@ const PARTS = {
     label: 'Orejas',
     make: ({ head }) => {
       const { x, top, rx } = head
-      const ear = (side) => {
-        const s = side
-        const base = [x + s * rx * 0.55, top + 5]
-        const tip = [x + s * rx * 0.8, top - 8]
-        return [
-          polygon([[base[0] - 6 * (s > 0 ? 0.3 : 1), base[1] + 2], [tip[0], tip[1]], [base[0] + 6 * (s > 0 ? 1 : 0.3), base[1] + 2]], { flat: 0.7 }),
-          polygon([[base[0] - 3.5 * (s > 0 ? 0.3 : 1), base[1]], [tip[0] - s * 0.3, tip[1] + 4.5], [base[0] + 3.5 * (s > 0 ? 1 : 0.3), base[1]]], { tone: 'inner', paint: true }),
-        ]
+      // Cada oreja es un triángulo cuya base queda metida dentro de la cabeza, así nace de ella
+      // y la unión suave la funde con la coronilla. El interior rosa es el mismo triángulo encogido.
+      const ear = (s) => {
+        const outer = [x + s * rx * 0.8, top + 7]
+        const inner = [x + s * rx * 0.18, top + 1.5]
+        const tip = [x + s * rx * 0.74, top - 7]
+        const tri = [outer, tip, inner]
+        const cx = (outer[0] + tip[0] + inner[0]) / 3
+        const cy = (outer[1] + tip[1] + inner[1]) / 3
+        const shrink = tri.map(([px, py]) => [cx + (px - cx) * 0.5, cy + (py - cy) * 0.55 - 0.5])
+        return [polygon(tri, { flat: 1.6 }), polygon(shrink, { tone: 'inner', paint: true })]
       }
       return { body: [...ear(-1), ...ear(1)] }
     },
@@ -303,24 +312,32 @@ const PARTS = {
     label: 'Cresta',
     make: ({ head }) => {
       const { x, top, rx } = head
-      // Tres mechones que nacen de la coronilla y se curvan hacia atrás.
-      const tuft = (dx, len, g) => tube([[x + dx, top + 3], [x + dx + 1, top - len * 0.6], [x + dx + len * 0.45, top - len]], taper(2.6, 0.6), { tone: 'accent', group: g })
-      return { top: [...tuft(-rx * 0.35, 6, 'crA'), ...tuft(rx * 0.3, 6.5, 'crC'), ...tuft(-rx * 0.02, 8.5, 'crB')] }
+      // Tres mechones de pelo que nacen dentro de la coronilla (mismo grupo que el cuerpo, así se
+      // funden con la cabeza) y se peinan hacia atrás. La raíz es del color del cuerpo y solo
+      // lo que sobresale toma el color de los detalles.
+      const tuft = (dx, len) => tube([[x + dx, top + 4], [x + dx - 1.5, top - len * 0.55], [x + dx + len * 0.55, top - len]], taper(2.3, 0.3), {}, (t) => (t < 0.38 ? 'main' : 'accent'))
+      return { body: [...tuft(-rx * 0.42, 7), ...tuft(rx * 0.36, 6.5), ...tuft(-rx * 0.03, 9.5)] }
     },
   },
   wings: {
     label: 'Alas',
-    make: ({ back }) => {
-      const [bx, by] = back
-      // Un brazo del ala que sube desde la espalda y cuatro plumas largas que cuelgan de él.
-      const arm = [[bx, by], [bx + 3, by - 13], [Math.min(56, bx + 14), by - 17]]
-      const at = (t) => [(1 - t) ** 2 * arm[0][0] + 2 * (1 - t) * t * arm[1][0] + t * t * arm[2][0], (1 - t) ** 2 * arm[0][1] + 2 * (1 - t) * t * arm[1][1] + t * t * arm[2][1]]
-      const feathers = [1, 0.8, 0.6, 0.4, 0.2].map((t, k) => {
-        const [fx, fy] = at(t)
-        const len = 9.5 - k * 1.1
-        return ellipse(fx + 1, fy + len * 0.7, 2.4, len, 0.35 - k * 0.07, { tone: 'wing', group: 'feather' + k })
-      })
-      return { back: [...feathers, ...tube(arm, taper(3.2, 2.4), { tone: 'wing', group: 'wingArm' })] }
+    // Los cuerpos de perfil enseñan un ala (la otra queda tapada); los que miran de frente
+    // (wingRoots) enseñan dos, una a cada lado, simétricas.
+    make: ({ back, wingRoots, wingSpan = 14 }) => {
+      const wing = ([bx, by], s, id) => {
+        // Un brazo del ala que sube desde la espalda y cinco plumas largas que cuelgan de él.
+        const end = Math.max(4, Math.min(59, bx + s * wingSpan))
+        const arm = [[bx, by], [bx + s * 3, by - 13], [end, by - 17]]
+        const at = (t) => [(1 - t) ** 2 * arm[0][0] + 2 * (1 - t) * t * arm[1][0] + t * t * arm[2][0], (1 - t) ** 2 * arm[0][1] + 2 * (1 - t) * t * arm[1][1] + t * t * arm[2][1]]
+        const feathers = [1, 0.8, 0.6, 0.4, 0.2].map((t, k) => {
+          const [fx, fy] = at(t)
+          const len = 9.5 - k * 1.1
+          return ellipse(fx + s, fy + len * 0.7, 2.4, len, s * (0.35 - k * 0.07), { tone: 'wing', group: id + 'feather' + k })
+        })
+        return [...feathers, ...tube(arm, taper(3.2, 2.4), { tone: 'wing', group: id + 'arm' })]
+      }
+      if (wingRoots) return { back: [...wing(wingRoots[0], -1, 'L'), ...wing(wingRoots[1], 1, 'R')] }
+      return { back: wing(back, 1, 'R') }
     },
   },
   tail: {
