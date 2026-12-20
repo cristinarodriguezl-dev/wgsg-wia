@@ -1,22 +1,18 @@
 // Criaturas grandes y detalladas en pixel art (editor, ficha y bocadillos).
 //
-// Cómo se dibuja:
+// Cómo se dibuja (sombreado por zonas, como en Pokémon o Stardew Valley):
 // 1. Cada cuerpo y cada pieza se describe con formas sencillas (óvalos, tubos curvos que se
-//    afinan, polígonos) en unidades de 0 a 64; se pintan a 2 píxeles por unidad y con margen. Cada forma tiene un "grupo"
-//    (cuerpo, brazo, pluma...) y un orden (las de después tapan a las de antes).
-// 2. Cada forma es como un cojín: tiene "altura" en el centro y cae hacia los bordes. Las
-//    formas del mismo grupo se funden con una unión suave, así las orejas, el cuello o la
-//    cola nacen del cuerpo sin costura.
-// 3. Con esa altura se calcula hacia dónde mira cada píxel y cuánta luz le da (luz arriba a
-//    la izquierda). La luz se convierte en 5 tonos; las sombras tiran a frío (morado) y las
-//    luces a cálido, como en el pixel art hecho a mano.
-// 4. Entre grupos distintos se pinta una línea fina y una sombra de contacto (el brazo sobre
-//    la tripa, una pluma sobre otra). El contorno exterior es más suave del lado de la luz.
-// 5. Se limpian los píxeles sueltos y se añaden ojos (con su color), mofletes y boca.
+//    afinan, polígonos) en unidades de 0 a 64; se pintan a 2 píxeles por unidad y con margen.
+//    Cada forma tiene un "grupo" (cuerpo, cabeza, brazo, pluma...) y un orden (las de después
+//    tapan a las de antes). Las formas de un mismo grupo forman una sola pieza.
+// 2. Cada pieza lleva su color base, una sombra en media luna abajo a la derecha, un filo de
+//    luz arriba a la izquierda y, en la cabeza, un brillo de bordes limpios.
+// 3. Entre piezas distintas se pinta una línea fina y una sombra de contacto (la cabeza sobre
+//    el cuerpo, el brazo sobre la tripa). El contorno exterior es más suave del lado de la luz.
+// 4. Se añaden ojos (con su color), mofletes y boca.
 import { extrasOf } from './pixelArt.js'
 
 const DEFAULT_COLOR = '#a9c79a'
-const LIGHT = normalize([-0.55, -0.75, 0.7]) // de dónde viene la luz (x, y hacia abajo, z hacia ti)
 
 // ---------- Colores ----------
 
@@ -134,16 +130,6 @@ function heightAt(shape, x, y) {
   return Math.sqrt(Math.min(best, 4) * 4) * shape.flat
 }
 
-// Unión suave: cerca del encuentro de dos formas, la altura se redondea en vez de hacer esquina.
-function smoothMax(a, b, r = 4) {
-  const h = Math.max(r - Math.abs(a - b), 0)
-  return Math.max(a, b) + (h * h) / (4 * r)
-}
-
-function normalize(v) {
-  const len = Math.hypot(...v)
-  return v.map((c) => c / len)
-}
 
 // ---------- Cuerpos ----------
 // shapes: lista en orden de atrás hacia delante. eyes: centro de cada ojo.
@@ -159,14 +145,14 @@ function bodyDef(id) {
           ellipse(40, 41, 16, 9.5),
           // Cuello: un tubo que sube del pecho a la cabeza y se nota más estrecho que ambos.
           ...tube([[31, 39], [26, 35], [22, 30]], taper(7, 5.5)),
-          ellipse(19, 25, 11.5, 10.5),
-          ellipse(12, 29.5, 5, 3.6, 0.1),
+          ellipse(19, 25, 11.5, 10.5, 0, { group: 'head' }),
           ellipse(28, 51, 4, 7, 0.05, { group: 'legA' }),
           ellipse(50, 50, 4, 7, -0.05, { group: 'legB' }),
         ],
         toes: [[28, 57.4], [50, 56.4]],
         eyes: [[14, 24.5], [23.5, 24.5]],
-        head: { x: 19, y: 25, top: 14.5, rx: 11.5 },
+        headGroup: 'head',
+        head: { x: 19, y: 25, top: 14.5, rx: 11.5, ry: 10.5 },
         back: [36, 32],
         rear: [54, 37],
         tail: [[54, 37], [63, 38], [57, 18]],
@@ -178,11 +164,12 @@ function bodyDef(id) {
           // El cuerpo engorda hacia el medio y se estrecha en un cuello que sube hasta la cabeza.
           ...tube([[56, 52], [24, 66], [25, 32]], (t) => (t < 0.55 ? 5.5 + 3.5 * (t / 0.55) : 9 - 3.8 * ((t - 0.55) / 0.45))),
           ...tube([[50, 55], [27, 63], [27, 40]], (t) => (t < 0.6 ? 2.5 + 2.5 * (t / 0.6) : 5 - 2.5 * ((t - 0.6) / 0.4)), { tone: 'belly', paint: true }),
-          ellipse(22, 25, 13, 11.5),
-          ellipse(19, 31, 7, 4, 0, { tone: 'belly', paint: true }),
+          ellipse(22, 25, 13, 11.5, 0, { group: 'head' }),
+          ellipse(19, 31, 7, 4, 0, { tone: 'belly', paint: true, group: 'head' }),
         ],
         eyes: [[15.5, 26.5], [27.5, 26.5]],
-        head: { x: 22, y: 25, top: 13.5, rx: 13 },
+        headGroup: 'head',
+        head: { x: 22, y: 25, top: 13.5, rx: 13, ry: 11.5 },
         back: [36, 42],
         rear: [58, 48],
       }
@@ -203,7 +190,7 @@ function bodyDef(id) {
           ellipse(20, 17, 1.6, 1.3, 0, { tone: 'accent', paint: true }),
         ],
         eyes: [[24.5, 29.5], [39.5, 29.5]],
-        head: { x: 32, y: 28, top: 13, rx: 19 },
+        head: { x: 32, y: 28, top: 13, rx: 19, ry: 15.5 },
         back: [44, 24],
         wingRoots: [[25, 24], [39, 24]],
         wingSpan: 21,
@@ -220,7 +207,7 @@ function bodyDef(id) {
           ellipse(50.5, 42, 3.2, 6.5, -0.75, { group: 'armB' }),
         ],
         eyes: [[25.5, 30.5], [38.5, 30.5]],
-        head: { x: 32, y: 25, top: 13, rx: 16 },
+        head: { x: 32, y: 25, top: 13, rx: 16, ry: 12 },
         back: [42, 32],
         wingRoots: [[26, 28], [38, 28]],
         wingSpan: 19,
@@ -236,7 +223,7 @@ function bodyDef(id) {
         ],
         drips: true,
         eyes: [[21.5, 35.5], [33.5, 35.5]],
-        head: { x: 27, y: 35, top: 22, rx: 15 },
+        head: { x: 27, y: 35, top: 22, rx: 15, ry: 13 },
         back: [46, 38],
         rear: [55, 47],
       }
@@ -244,10 +231,9 @@ function bodyDef(id) {
       // Bípedo: cabeza grande, cuello corto, cuerpo pequeño, bracitos y pies.
       return {
         shapes: [
-          ellipse(32, 47.5, 11, 9.5),
-          ellipse(32, 37.5, 6.5, 3.5),
-          ellipse(32, 24, 14.5, 12.5),
-          ellipse(32, 49.5, 6.5, 6, 0, { tone: 'belly', paint: true }),
+          ellipse(32, 46.5, 10.5, 10),
+          ellipse(32, 48.5, 6.5, 6.5, 0, { tone: 'belly', paint: true }),
+          ellipse(32, 24, 14.5, 12.5, 0, { group: 'head' }),
           ellipse(26, 57.5, 5, 3.4, 0, { group: 'footA' }),
           ellipse(38, 57.5, 5, 3.4, 0, { group: 'footB' }),
           ellipse(21.5, 46, 3.3, 6.5, 0.4, { group: 'armA' }),
@@ -255,7 +241,8 @@ function bodyDef(id) {
         ],
         toes: [[26, 59.2], [38, 59.2]],
         eyes: [[26.5, 25], [37.5, 25]],
-        head: { x: 32, y: 24, top: 11.5, rx: 14.5 },
+        headGroup: 'head',
+        head: { x: 32, y: 24, top: 11.5, rx: 14.5, ry: 12.5 },
         back: [41, 43],
         wingRoots: [[27, 43], [37, 43]],
         wingSpan: 15,
@@ -379,32 +366,6 @@ const toUnitY = (p) => (p + 0.5) / SCALE - MARGIN_TOP
 const toPixelX = (u) => Math.floor((u + MARGIN_SIDE) * SCALE)
 const toPixelY = (u) => Math.floor((u + MARGIN_TOP) * SCALE)
 
-// Altura del grupo en un punto: unión suave de las formas del grupo que lo contienen.
-function groupHeight(groupShapes, x, y) {
-  let h = null
-  for (const s of groupShapes) {
-    if (s.paint) continue
-    const v = heightAt(s, x, y)
-    if (v === null) continue
-    h = h === null ? v : smoothMax(h, v)
-  }
-  return h ?? 0
-}
-
-// Qué tono (0 = más luz, 4 = más sombra) le toca a un píxel según su luz.
-function toneIndex(light) {
-  if (light > 0.93) return 0
-  if (light > 0.74) return 1
-  if (light > 0.44) return 2
-  if (light > 0.16) return 3
-  return 4
-}
-
-// Tramado 2x2: en el borde entre dos tonos alterna píxeles en damero, como en el pixel art
-// hecho a mano, para que el paso de un tono a otro sea suave y no una línea dura.
-const BAYER = [0, 2, 3, 1]
-const ditherAt = (x, y) => (BAYER[(x & 1) + (y & 1) * 2] / 3 - 0.5) * 0.07
-
 const NEIGHBORS = [[1, 0], [-1, 0], [0, 1], [0, -1]]
 export const DEFAULT_EYE_COLOR = '#4b3d7a'
 const EYE_DARK = '#221a2c'
@@ -447,6 +408,8 @@ function paintCreature(creature) {
   const made = extrasOf(creature)
     .filter((id) => allowed.includes(id))
     .map((id) => PARTS[id].make(body))
+  // Las piezas que nacen de la cabeza (orejas, cresta) se funden con ella.
+  for (const m of made) for (const sh of m.body ?? []) if (sh.group === 'body') sh.group = body.headGroup ?? 'body'
 
   // Orden de atrás hacia delante: piezas de detrás, cuerpo, piezas que se funden con él y piezas de encima.
   const shapes = [...made.flatMap((m) => m.back ?? []), ...body.shapes, ...made.flatMap((m) => m.body ?? []), ...made.flatMap((m) => m.top ?? [])]
@@ -469,7 +432,13 @@ function paintCreature(creature) {
   }
   const at = (x, y) => (x < 0 || y < 0 || x >= N || y >= N ? null : owner[y * N + x])
 
-  // 2. Luz de cada píxel a partir de la altura de su grupo (con un poco de tramado).
+  // 2. Sombreado por zonas (cel shading, como en Pokémon o Stardew Valley): cada pieza lleva su
+  //    color base, una sombra en media luna abajo a la derecha y un filo de luz arriba a la
+  //    izquierda. Para saber si un píxel está en la media luna se mira si, desplazándose un poco
+  //    hacia abajo a la derecha, uno se sale de la pieza.
+  const inGroup = (list, x, y) => list.some((sh) => !sh.paint && heightAt(sh, x, y) !== null)
+  const SHADOW = [1.7, 2.3]
+  const RIM = [-0.8, -1.1]
   const tone = new Array(N * N).fill(-1)
   for (let y = 0; y < N; y++) {
     for (let x = 0; x < N; x++) {
@@ -478,13 +447,20 @@ function paintCreature(creature) {
       const list = groups.get(sh.group)
       const cx = toUnitX(x)
       const cy = toUnitY(y)
-      const e = 0.5
-      const dx = (groupHeight(list, cx + e, cy) - groupHeight(list, cx - e, cy)) / (2 * e)
-      const dy = (groupHeight(list, cx, cy + e) - groupHeight(list, cx, cy - e)) / (2 * e)
-      const n = normalize([-dx, -dy, 1])
-      const h = groupHeight(list, cx, cy)
-      const light = n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]
-      tone[y * N + x] = toneIndex(light * 0.9 + Math.min(1, h / 10) * 0.12 + ditherAt(x, y))
+      if (!inGroup(list, cx + SHADOW[0], cy + SHADOW[1])) tone[y * N + x] = 3
+      else if (!inGroup(list, cx + RIM[0], cy + RIM[1])) tone[y * N + x] = 1
+      else tone[y * N + x] = 2
+    }
+  }
+  // Brillo de la cabeza: una mancha clara de bordes limpios arriba a la izquierda.
+  const head = body.head
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      const sh = owner[y * N + x]
+      if (!sh || sh.group !== (body.headGroup ?? 'body') || sh.paint) continue
+      const u = (toUnitX(x) - (head.x - head.rx * 0.42)) / (head.rx * 0.28)
+      const v = (toUnitY(y) - (head.y - head.ry * 0.5)) / (head.ry * 0.16)
+      if (u * u + v * v <= 1 && tone[y * N + x] !== 3) tone[y * N + x] = 0
     }
   }
 
@@ -513,7 +489,6 @@ function paintCreature(creature) {
         return o && o.group !== sh.group && o.z > sh.z
       })
       if (covered) finalTone[k] = Math.min(4, tone[k] + 1)
-      else if (tone[k] >= 3 && (!at(x + 2, y) || !at(x, y + 2)) && at(x + 1, y) && at(x, y + 1)) finalTone[k] = tone[k] - 1
     }
   }
 
