@@ -1,7 +1,7 @@
 // Reglas de la simulación. Son funciones puras sobre el estado (sin pantalla ni mensajes),
 // así se pueden probar sueltas. El Worker solo las llama a su ritmo.
 import { computeSeaLevel, getLandPoints, terrainAt } from './geography.js'
-import { emptyGod, godDay, inheritFaith, modifiersOf } from './god.js'
+import { emptyGod, godDay, inheritFaith, isBlocking, modifiersOf } from './god.js'
 
 export const TICKS_PER_SECOND = 5
 export const TICKS_PER_DAY = 100 // 20 segundos por día: el segundo asentamiento tarda unos 20–30 minutos
@@ -121,6 +121,8 @@ export function foundSettlement(state, x, y, population, parent = null) {
 // ---------- Un tick ----------
 
 export function step(state) {
+  // Si tu pueblo te está hablando, el tiempo espera a que contestes.
+  if (isBlocking(state)) return state
   state.tick += 1
   if (state.tick % TICKS_PER_DAY === 0) {
     state.day += 1

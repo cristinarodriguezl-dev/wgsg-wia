@@ -112,6 +112,7 @@ export function actionsFor(state, s) {
 // Punto de entrada de todas las órdenes que llegan de la interfaz.
 export function applyAction(state, action) {
   if (action.type === 'answer') return answerPending(state, action.option)
+  if (action.type === 'ignore') return ignorePending(state)
   const s = state.settlements.find((x) => x.id === action.settlementId)
   if (!s) return
   if (action.type === 'reveal') reveal(state, s)
@@ -159,6 +160,10 @@ function nearbyZones(state, s, role, range) {
   return state.zones.filter((z) => distance(z, s) < range && state.animals.find((a) => a.id === z.animalId)?.role === role)
 }
 
+function clearWeather(e) {
+  for (const key of ['rain', 'sun', 'flood', 'drought']) delete e[key]
+}
+
 export function miracle(state, s, type) {
   const known = s.knowsGod
   // Lo fuerte que es el milagro depende de cuánto crean en ti allí.
@@ -172,28 +177,29 @@ export function miracle(state, s, type) {
     const tooMuch = s.recent[type] >= REPEAT_THRESHOLD
     s.recent[type] += 1
     if (type === 'rain' && tooMuch) {
-      e.flood = 4
-      delete e.rain
+      // El tiempo es uno cada vez: lo nuevo sustituye a lo anterior.
+      clearWeather(e)
+      e.flood = 3
       const lost = randomRound(state, s.population * 0.03)
       s.population -= lost
       s.food *= 0.6
       addEvent(state, `Demasiada lluvia: ${s.name} se inunda${lost ? ` y mueren ${lost}` : ''}.`)
       if (known) Object.assign(s, { love: clamp(s.love - 8), fear: clamp(s.fear + 8) })
     } else if (type === 'sun' && tooMuch) {
-      e.drought = 6
-      delete e.sun
+      clearWeather(e)
+      e.drought = 4
       addEvent(state, `Demasiado sol: llega la sequía a ${s.name}.`)
       if (known) Object.assign(s, { love: clamp(s.love - 8), fear: clamp(s.fear + 4) })
     } else if (type === 'rain') {
-      e.rain = Math.round(3 + 3 * power)
-      delete e.drought
+      clearWeather(e)
+      e.rain = 1 + Math.round(2 * power)
       for (const z of nearbyZones(state, s, 'Presa', HUNT_RANGE)) z.population = Math.min(60, z.population * 1.15)
       addEvent(state, `Llueve sobre ${s.name}.`)
       gainLove = 10
       gainFaith = 8
     } else {
-      e.sun = Math.round(3 + 3 * power)
-      delete e.flood
+      clearWeather(e)
+      e.sun = 1 + Math.round(2 * power)
       addEvent(state, `Días de sol en ${s.name}.`)
       gainLove = 10
       gainFaith = 8
@@ -540,6 +546,9 @@ const REQUESTS = [
   },
 ]
 
+// Mientras una pregunta o petición espera respuesta (y no la has dejado para luego), el tiempo se para.
+export const isBlocking = (state) => Boolean(state.god?.pending && !state.god.pending.ignored)
+
 export function pendingView(state) {
   const p = state.god.pending
   if (!p) return null
@@ -548,9 +557,20 @@ export function pendingView(state) {
   const s = state.settlements.find((x) => x.id === p.settlementId)
   return {
     kind: p.kind,
+    ignored: Boolean(p.ignored),
+    settlementId: p.settlementId,
+    settlementName: s?.name,
     text: p.kind === 'question' ? def.text(state) : def.text(s),
     options: def.options.map((o) => o.label),
   }
+}
+
+// Ignorar: el tiempo sigue y queda en el margen para contestar luego (las peticiones caducan).
+function ignorePending(state) {
+  const p = state.god.pending
+  if (!p || p.ignored) return
+  p.ignored = true
+  p.askedDay = state.day
 }
 
 function answerPending(state, option) {
@@ -592,7 +612,7 @@ function updatePending(state) {
     // Las peticiones caducan: si no contestas, se sienten ignorados. Las preguntas esperan.
     const p = god.pending
     const s = state.settlements.find((x) => x.id === p.settlementId)
-    if (p.kind === 'request' && (!s || !s.knowsGod)) god.pending = null
+    if (!s || !s.knowsGod) god.pending = null
     else if (p.kind === 'request' && state.day - p.askedDay > REQUEST_WAIT_DAYS) {
       god.pending = null
       god.lastPendingDay = state.day
@@ -606,7 +626,9 @@ function updatePending(state) {
   for (const q of QUESTIONS) {
     if (q.id !== 'name' && god.beliefs[q.id]) continue
     if (!q.when(state, bond)) continue
-    god.pending = { kind: 'question', id: q.id, askedDay: state.day }
+    // La pregunta la trae alguien del asentamiento más grande que te conoce.
+    const from = knowing(state).sort((a, b) => b.population - a.population)[0]
+    god.pending = { kind: 'question', id: q.id, settlementId: from.id, askedDay: state.day }
     if (q.id === 'name') god.pending.proposal = proposeName(state)
     return
   }

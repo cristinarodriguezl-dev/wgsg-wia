@@ -31,8 +31,9 @@ function catchUp(awayMs) {
   if (days < 1) return null
   const before = { population: state.population, settlements: state.settlements.length, events: state.events.length, day: state.day }
   for (let i = 0; i < days * TICKS_PER_DAY; i++) step(state)
+  // Si a mitad te hicieron una pregunta, el tiempo se paró ahí.
   return {
-    days,
+    days: state.day - before.day,
     message: welcomeMessage(state),
     population: [before.population, state.population],
     settlements: [before.settlements, state.settlements.length],

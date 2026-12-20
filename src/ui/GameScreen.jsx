@@ -29,14 +29,13 @@ const EFFECT_TEXT = {
   idols: 'Rezan a otros dioses',
 }
 
-// Barras de fe, amor y miedo (y cansancio en un asentamiento).
+// Barras de fe, amor y miedo. El cansancio no se enseña: se nota en cómo responden.
 function BondMeters({ values }) {
   const rows = [
     ['Fe', values.faith, 'faith'],
     ['Amor', values.love, 'love'],
     ['Miedo', values.fear, 'fear'],
   ]
-  if (values.fatigue !== undefined) rows.push(['Cansancio', values.fatigue, 'fatigue'])
   return (
     <div className="bond-meters">
       {rows.map(([label, value, kind]) => (
@@ -63,6 +62,18 @@ export default function GameScreen({ world, simState, status, onSave, onMenu, on
   const bond = simState ? speciesBond(simState) : null
   const pending = simState ? pendingView(simState) : null
   const godName = simState?.god?.name
+  const asking = pending && !pending.ignored ? pending : null
+
+  // Cuando alguien de tu pueblo quiere hablarte, la ventana va a su asentamiento.
+  const askingFrom = asking?.settlementId ?? null
+  const [lastAskingFrom, setLastAskingFrom] = useState(null)
+  if (askingFrom !== lastAskingFrom) {
+    setLastAskingFrom(askingFrom)
+    if (askingFrom !== null) {
+      setMovingId(null)
+      setSelectedId(askingFrom)
+    }
+  }
 
   function act(action) {
     onAction({ ...action, settlementId: selected.id })
@@ -101,14 +112,14 @@ export default function GameScreen({ world, simState, status, onSave, onMenu, on
         <h3>Milagros</h3>
         <div className="action-grid three">
           {actions.miracles.map((m) => (
-            <button key={m.id} className="compact" onClick={() => act({ type: 'miracle', miracle: m.id })}>
+            <button key={m.id} className="compact" disabled={Boolean(asking)} onClick={() => act({ type: 'miracle', miracle: m.id })}>
               {m.label}
             </button>
           ))}
         </div>
 
         {actions.reveal ? (
-          <button className="compact" onClick={() => act({ type: 'reveal' })}>
+          <button className="compact" disabled={Boolean(asking)} onClick={() => act({ type: 'reveal' })}>
             Hablarles
           </button>
         ) : (
@@ -119,7 +130,7 @@ export default function GameScreen({ world, simState, status, onSave, onMenu, on
                 <button
                   key={c.id}
                   className="compact"
-                  disabled={!c.enabled}
+                  disabled={!c.enabled || Boolean(asking)}
                   title={c.reason ?? ''}
                   onClick={() => (c.id === 'move' ? setMovingId(selected.id) : act({ type: 'command', command: c.id }))}
                 >
@@ -216,10 +227,11 @@ export default function GameScreen({ world, simState, status, onSave, onMenu, on
             <button onClick={onMenu}>Menú</button>
           </div>
           <p className="status">{status}</p>
-          {pending && (
+          {pending?.ignored && (
             <div className="pending-card">
+              <p className="hint">{pending.settlementName}</p>
               <p>{pending.text}</p>
-              {pending.kind === 'request' && <p className="hint">Esperan tu respuesta.</p>}
+              {pending.kind === 'request' && <p className="hint">Siguen esperando tu respuesta.</p>}
               <div className="pending-options">
                 {pending.options.map((label, index) => (
                   <button key={label} className="compact" onClick={() => onAction({ type: 'answer', option: index })}>
@@ -250,6 +262,29 @@ export default function GameScreen({ world, simState, status, onSave, onMenu, on
           onSelectSettlement={(id) => !moving && setSelectedId(id)}
           onPickPoint={moving ? pickDestination : null}
         />
+      )}
+      {asking && !welcome && (
+        <div className="speech-overlay">
+          <div className="speech-scene">
+            <div className="speech-speaker">
+              <CreaturePreview creature={world.species} size={130} />
+              <span className="speech-name">Desde {asking.settlementName}</span>
+            </div>
+            <div className="speech-bubble">
+              <p>{asking.text}</p>
+              <div className="pending-options">
+                {asking.options.map((label, index) => (
+                  <button key={label} className="compact" onClick={() => onAction({ type: 'answer', option: index })}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <button className="compact speech-ignore" onClick={() => onAction({ type: 'ignore' })}>
+                Ignorar por ahora
+              </button>
+            </div>
+          </div>
+        </div>
       )}
       {welcome && (
         <div className="welcome-overlay">
