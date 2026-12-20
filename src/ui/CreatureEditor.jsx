@@ -2,6 +2,7 @@ import {
   ACCENT_COLORS,
   BODY_OPTIONS,
   CREATURE_COLORS,
+  EYE_COLORS,
   TRAITS,
   TRAIT_BUDGET,
   TRAIT_MAX,
@@ -117,6 +118,7 @@ export default function CreatureEditor({ creature, onChange, onBack, onNext }) {
 
           {renderSwatches('main', 'Color', CREATURE_COLORS)}
           {renderSwatches('accent', 'Color de los detalles', ACCENT_COLORS)}
+          {renderSwatches('eyes', 'Color de los ojos', EYE_COLORS)}
 
           <div className="field">
             <span className="field-label">

@@ -35,6 +35,16 @@ export const ACCENT_COLORS = [
   { id: 'cream', label: 'Crema', hex: '#f4ecd8' },
 ]
 
+// Color de los ojos (el iris).
+export const EYE_COLORS = [
+  { id: 'indigo', label: 'Añil', hex: '#4b3d7a' },
+  { id: 'brown', label: 'Marrón', hex: '#7a5232' },
+  { id: 'green', label: 'Verde', hex: '#3f8050' },
+  { id: 'blue', label: 'Azul', hex: '#3a72b0' },
+  { id: 'amber', label: 'Ámbar', hex: '#c98d24' },
+  { id: 'red', label: 'Rojo', hex: '#b03a4c' },
+]
+
 // Rasgos con presupuesto de puntos: subir uno obliga a bajar otro.
 export const TRAITS = [
   { key: 'intelligence', label: 'Inteligencia', hint: 'Inventa antes, pero crece más despacio.' },
@@ -49,6 +59,6 @@ export const TRAIT_BUDGET = 9
 export const DEFAULT_CREATURE = {
   name: '',
   parts: { body: 'biped', extras: [] },
-  colors: { main: '#a9c79a', accent: '#e8a0a4' },
+  colors: { main: '#a9c79a', accent: '#e8a0a4', eyes: '#4b3d7a' },
   traits: { intelligence: 3, sociability: 3, strength: 3 },
 }
