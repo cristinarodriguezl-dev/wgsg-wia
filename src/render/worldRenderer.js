@@ -2,7 +2,7 @@
 // en un canvas; después solo se mueven sprites, que es muy barato.
 import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js'
 import { drawPlanet } from './planetTexture.js'
-import { drawPixelCreature } from './pixelArt.js'
+import { drawPixelMini } from './pixelArt.js'
 
 const WIDTH = 640
 const HEIGHT = 480
@@ -87,7 +87,7 @@ export async function createWorldRenderer(parentElement, { planet, species, anim
   // Asentamientos de tu especie: una criatura pequeña (más grande cuanto mayor es el sitio)
   // con su población debajo. Se pueden pulsar para verlos de cerca.
   // La especie, en el mismo pixel art que en la aldea (aquí se suaviza un poco al reducirla).
-  const speciesArt = drawPixelCreature(species)
+  const speciesArt = drawPixelMini(species)
   const speciesTexture = Texture.from(speciesArt.canvas)
   const markers = new Container()
   world.addChild(markers)

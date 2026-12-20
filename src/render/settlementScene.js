@@ -82,13 +82,14 @@ const tileAt = (tiles, i, j) => (i >= 0 && j >= 0 && i < MAP_SIZE && j < MAP_SIZ
 
 // ---------- Distribución del asentamiento ----------
 
-// Coloca chozas alrededor de la plaza (una por cada 4 habitantes) y campos más afuera.
+// Coloca casas alrededor de la plaza (una por cada 5 habitantes), separadas entre sí,
+// caminos de tierra desde cada puerta hasta la plaza, y campos más afuera.
 // Siempre en el mismo orden, así al crecer solo se añaden cosas nuevas.
 export function buildLayout(tiles, settlement) {
   const c = MAP_SIZE / 2
   const huts = []
   const fields = []
-  const hutCount = Math.min(40, Math.max(2, Math.ceil(settlement.population / 4)))
+  const hutCount = Math.min(30, Math.max(2, Math.ceil(settlement.population / 5)))
   const fieldCount = settlement.stage === 'camp' ? 0 : Math.min(18, Math.ceil(settlement.population / 8))
   const used = new Set()
   const key = (i, j) => i * 1000 + j
@@ -136,15 +137,49 @@ export function buildLayout(tiles, settlement) {
   // El templo, cuando te lo construyen (también mientras lo levantan).
   const temple = settlement.knowsGod && (settlement.temple || settlement.effects?.build) ? spotNear([c + 3, c - 1]) : null
 
-  // Casas: una casilla libre con otra libre delante de la puerta (que mira hacia abajo a la izquierda), dejando calles.
-  for (const [i, j] of ring) {
+  // Casas: una casilla libre con otra libre delante de la puerta (que mira hacia abajo a la izquierda).
+  // Entre dos casas siempre quedan al menos dos casillas, y el orden lleva un poco de azar fijo
+  // (según la casilla) para que no salgan en filas perfectas.
+  const jitter = (i, j) => ((Math.sin(i * 12.9898 + j * 78.233) * 43758.5453) % 1 + 1) % 1
+  const candidates = ring.filter(([, , r]) => r >= 3).sort((a, b) => a[2] + jitter(a[0], a[1]) * 2.5 - (b[2] + jitter(b[0], b[1]) * 2.5))
+  const tooClose = (i, j) => huts.some((h) => Math.abs(h.i - i) < 3 && Math.abs(h.j - j) < 3)
+  for (const [i, j] of candidates) {
     if (huts.length >= hutCount) break
-    if ((i + j) % 2 !== 0 || (i % 3 === 0 && j % 3 === 0)) continue
-    if (free(i, j) && free(i, j + 1)) {
-      huts.push({ i, j })
+    if (free(i, j) && free(i, j + 1) && !tooClose(i, j)) {
+      huts.push({ i, j, look: Math.floor(jitter(j, i) * 1000) })
       used.add(key(i, j))
+      used.add(key(i, j + 1)) // delante de la puerta no se construye
     }
   }
+
+  // Caminos: desde la plaza hasta cada puerta (y hasta el pozo, el altar y el templo)
+  // por el camino más corto. Como todos salen de la plaza, se juntan en calles.
+  const parent = new Map([[key(c, c), null]])
+  const queue2 = [[c, c]]
+  const passable = (i, j) => reachable.has(key(i, j)) && (!used.has(key(i, j)) || Math.max(Math.abs(i - c), Math.abs(j - c)) <= 1)
+  while (queue2.length) {
+    const [i, j] = queue2.shift()
+    for (const [a, b] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+      const k = key(i + a, j + b)
+      if (parent.has(k) || Math.max(Math.abs(i + a - c), Math.abs(j + b - c)) > CLEAR_RADIUS) continue
+      const isGoal = [...huts, well, shrine, temple].some((h) => h && h.i === i + a && h.j + 1 === j + b)
+      if (!passable(i + a, j + b) && !isGoal) continue
+      parent.set(k, [i, j])
+      if (!isGoal) queue2.push([i + a, j + b])
+    }
+  }
+  const pathSet = new Set()
+  for (const h of [...huts, well, shrine, temple]) {
+    if (!h) continue
+    let step = parent.get(key(h.i, h.j + 1)) ? [h.i, h.j + 1] : null
+    while (step && Math.max(Math.abs(step[0] - c), Math.abs(step[1] - c)) > 1) {
+      pathSet.add(key(step[0], step[1]))
+      step = parent.get(key(step[0], step[1]))
+    }
+  }
+  const paths = [...pathSet].map((k) => ({ i: Math.floor(k / 1000), j: k % 1000 }))
+  pathSet.forEach((k) => used.add(k))
+
   // Campos de 2x2 en tierra fértil, más lejos que las chozas.
   const farthestHut = huts.reduce((m, h) => Math.max(m, Math.abs(h.i - c), Math.abs(h.j - c)), 2)
   for (const [i, j, r] of ring) {
@@ -156,7 +191,7 @@ export function buildLayout(tiles, settlement) {
       cells.forEach(([a, b]) => used.add(key(a, b)))
     }
   }
-  return { huts, fields, well, shrine, temple, used, center: { i: c, j: c } }
+  return { huts, fields, paths, well, shrine, temple, used, center: { i: c, j: c } }
 }
 
 // ---------- Dibujo ----------
@@ -323,10 +358,43 @@ export function drawBuildings(canvas, layout) {
   }
   const ctx = canvas.getContext('2d')
   ctx.clearRect(0, 0, CANVAS_W, CANVAS_H)
+  // Caminos de tierra pisada: una banda que une el centro de cada casilla del camino con sus vecinas
+  // (y con la plaza y las puertas), con los bordes suaves. Encima, alguna piedrecita.
+  const key = (i, j) => i * 1000 + j
+  const onPath = new Set(layout.paths.map((p) => key(p.i, p.j)))
+  const ends = new Set(layout.huts.map((h) => key(h.i, h.j + 1)))
+  for (const spot of [layout.well, layout.shrine, layout.temple]) if (spot) ends.add(key(spot.i, spot.j + 1))
+  const c = layout.center
+  const isRoad = (i, j) => onPath.has(key(i, j)) || ends.has(key(i, j)) || (Math.abs(i - c.i) <= 1 && Math.abs(j - c.j) <= 1)
+  ctx.lineCap = 'round'
+  for (const [width, color] of [[13, 'rgba(140, 110, 76, 0.35)'], [9, 'rgba(146, 116, 80, 0.8)'], [4, 'rgba(172, 142, 102, 0.45)']]) {
+    ctx.strokeStyle = color
+    ctx.lineWidth = width
+    ctx.beginPath()
+    for (const p of layout.paths) {
+      const a = tileToScreen(p.i, p.j)
+      for (const [di, dj] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+        if (!isRoad(p.i + di, p.j + dj)) continue
+        const b = tileToScreen(p.i + di, p.j + dj)
+        ctx.moveTo(a.x, a.y)
+        ctx.lineTo(b.x, b.y)
+      }
+    }
+    ctx.stroke()
+  }
+  for (const p of layout.paths) {
+    const random = seededRandom(p.i * 31 + p.j * 17 + 3)
+    if (random() < 0.4) {
+      const { x, y } = tileToScreen(p.i, p.j)
+      ctx.fillStyle = 'rgba(120, 112, 100, 0.8)'
+      ctx.fillRect(Math.round(x + (random() - 0.5) * 10), Math.round(y + (random() - 0.5) * 4), 2, 2)
+    }
+  }
+  // Tierra delante de cada puerta.
   for (const h of layout.huts) {
     const { x, y } = tileToScreen(h.i, h.j + 1)
-    ctx.fillStyle = 'rgba(150, 118, 82, 0.7)'
-    diamond(ctx, x, y, TILE_W * 0.8, TILE_H * 0.8)
+    ctx.fillStyle = 'rgba(150, 118, 82, 0.75)'
+    diamond(ctx, x, y, TILE_W * 0.85, TILE_H * 0.85)
     ctx.fill()
   }
   for (const f of layout.fields) {

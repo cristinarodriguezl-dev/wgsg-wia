@@ -90,60 +90,137 @@ export function ramp(hex) {
 
 // ---------- Casas y objetos ----------
 
-const WALLS = [
-  ['#c9a87e', '#977a58'],
-  ['#b9976f', '#8a6d4f'],
-  ['#d4b994', '#a08664'],
-  ['#ad9174', '#806650'],
+// Paletas de casa: pared con luz, pared en sombra, y tejado claro, medio y oscuro.
+const HOUSE_PALETTES = [
+  { wall: ['#cfae84', '#9a7c5a'], roof: ['#d6b066', '#b08c46', '#86662f'] },
+  { wall: ['#bf9f7a', '#8c7054'], roof: ['#c29a5a', '#9f7a3e', '#765828'] },
+  { wall: ['#d8c3a0', '#a48d6c'], roof: ['#a86a4c', '#8a5238', '#683b28'] }, // tejas de barro
 ]
-const ROOFS = [
-  ['#d2ac62', '#b08c46', '#8a6a32'],
-  ['#c39a58', '#a17c3e', '#7c5c2c'],
-  ['#b48c56', '#93703e', '#6f522c'],
-  ['#cba566', '#aa8648', '#846434'],
-]
+export const HOUSE_LOOKS = 9 // 3 formas x 3 paletas
 
-export const PIXEL_HUT = { w: 24, h: 22, anchorX: 12, anchorY: 17 }
+export const PIXEL_HUT = { w: 30, h: 28, anchorX: 15, anchorY: 22 }
 
-export function drawPixelHut(variant) {
+// Casas en pixel art. Hay tres formas (redonda con tejado cónico, de cuatro aguas y alargada
+// a dos aguas con chimenea) y tres paletas. Coordenadas isométricas en píxeles de dibujo:
+// u va abajo a la derecha, v abajo a la izquierda y h hacia arriba.
+export function drawPixelHut(look) {
   const art = artCanvas(PIXEL_HUT.w, PIXEL_HUT.h)
   const { px } = art
-  const random = seeded(variant * 97 + 13)
-  const [wallLight, wallDark] = WALLS[variant % WALLS.length]
-  const [roofLight, roofMid, roofDark] = ROOFS[variant % ROOFS.length]
+  const random = seeded(look * 97 + 13)
+  const shape = look % 3
+  const { wall, roof } = HOUSE_PALETTES[Math.floor(look / 3) % HOUSE_PALETTES.length]
   const cx = PIXEL_HUT.anchorX
-  const by = PIXEL_HUT.anchorY + 3
-  const w = 7
-  const wallH = 6 + (variant % 2)
-  const L = [cx - w, by - w / 2]
-  const F = [cx, by]
-  const R = [cx + w, by - w / 2]
-  // Paredes: la izquierda con luz, la derecha en sombra, con alguna mancha de adobe.
-  quad(px, [L[0], L[1] - wallH], [F[0], F[1] - wallH], F, L, () => (random() < 0.1 ? wallDark : wallLight))
-  quad(px, [F[0], F[1] - wallH], [R[0], R[1] - wallH], R, F, () => (random() < 0.1 ? '#6d553e' : wallDark))
-  for (let k = 0; k <= w; k++) {
-    px(L[0] + k, L[1] + k / 2, OUTLINE)
-    px(R[0] - k, R[1] + k / 2, OUTLINE)
+  const by = PIXEL_HUT.anchorY
+  const P = (u, v, h) => [cx + (u - v), by + (u + v) / 2 - h]
+  const speckle = (base, alt, chance = 0.1) => () => (random() < chance ? alt : base)
+  let shadow
+
+  if (shape === 0) {
+    // Choza redonda: pared cilíndrica y tejado cónico de paja.
+    const rx = 7
+    const ry = 3.5
+    const wallH = 6
+    for (let x = -rx; x <= rx; x++) {
+      const bottom = by + ry * Math.sqrt(Math.max(0, 1 - (x / rx) ** 2))
+      const light = x < -2 ? wall[0] : x < 3 ? mixHex(wall[0], wall[1], 0.5) : wall[1]
+      for (let y = Math.round(bottom - wallH); y <= Math.round(bottom); y++) px(cx + x, y, random() < 0.08 ? wall[1] : light)
+      px(cx + x, Math.round(bottom) + 1, OUTLINE)
+    }
+    // Puerta redondeada.
+    for (let y = 0; y < 4; y++) for (let x = -4; x <= -2; x++) px(cx + x, by + 1 - y, y === 3 && x !== -3 ? null : '#3b2619')
+    const roofRx = 8.5
+    const roofBase = by - wallH
+    const apexY = roofBase - 10
+    for (let x = -Math.ceil(roofRx); x <= Math.ceil(roofRx); x++) {
+      const t = Math.min(1, Math.abs(x) / roofRx)
+      const top = apexY + t * (roofBase - apexY) * 0.85
+      const bottom = roofBase + 4 * Math.sqrt(Math.max(0, 1 - t * t))
+      for (let y = Math.round(top); y <= Math.round(bottom); y++) {
+        const band = (y - apexY) % 3 === 0
+        const col = x < -1 ? (band ? roof[1] : roof[0]) : x < 3 ? (band ? roof[2] : roof[1]) : band ? '#5e4522' : roof[2]
+        px(cx + x, y, col)
+      }
+      px(cx + x, Math.round(bottom) + 1, roof[2])
+    }
+    px(cx, apexY - 1, '#6b4a2a')
+    px(cx, apexY - 2, '#6b4a2a')
+    shadow = { x: cx + 2, y: by + 1, rx: 10, ry: 4.5 }
+  } else if (shape === 1) {
+    // Casa cuadrada con tejado de cuatro aguas, postes de madera y ventana.
+    const w = 7
+    const wallH = 6
+    const L = P(-w, w, 0)
+    const F = P(w, w, 0)
+    const R = P(w, -w, 0)
+    const up = ([x, y], h) => [x, y - h]
+    quad(px, up(L, wallH), up(F, wallH), F, L, speckle(wall[0], wall[1]))
+    quad(px, up(F, wallH), up(R, wallH), R, F, speckle(wall[1], '#6d553e'))
+    for (const corner of [L, F, R]) for (let h = 0; h <= wallH; h++) px(corner[0], corner[1] - h, '#5a3e28')
+    for (let k = 0; k <= 14; k++) {
+      px(L[0] + k, L[1] + k / 2, OUTLINE)
+      px(R[0] - k, R[1] + k / 2, OUTLINE)
+    }
+    quad(px, P(-3, w, 0.5), P(0, w, 0.5), P(0, w, 5), P(-3, w, 5), '#3b2619')
+    px(...P(-0.5, w, 2.5), '#c9973f')
+    quad(px, P(w, -3, 2), P(w, -5.5, 2), P(w, -5.5, 4.5), P(w, -3, 4.5), '#2b1e16')
+    px(...P(w, -4, 3.5), '#e8b060')
+    const o = 1.5
+    const eL = up(P(-w - o, w + o, 0), wallH)
+    const eF = up(P(w + o, w + o, 0), wallH)
+    const eR = up(P(w + o, -w - o, 0), wallH)
+    const apex = up(P(0, 0, 0), wallH + 9)
+    // Paja en hileras horizontales, con alguna brizna suelta.
+    tri(px, eL, eF, apex, (x, y) => (y % 3 === 0 ? roof[1] : random() < 0.08 ? roof[1] : roof[0]))
+    tri(px, eF, eR, apex, (x, y) => (y % 3 === 0 ? roof[2] : random() < 0.08 ? roof[2] : roof[1]))
+    edge(px, eL, eF, roof[2])
+    edge(px, eF, eR, '#5e4522')
+    shadow = { x: cx + 3, y: by - 3, rx: 12, ry: 5.5 }
+  } else {
+    // Casa alargada a dos aguas: hastial a la derecha, chimenea y alero marcado.
+    const a = 8
+    const b = 5
+    const wallH = 6
+    const ridgeH = wallH + 6
+    const up = ([x, y], h) => [x, y - h]
+    const L = P(-a, b, 0)
+    const F = P(a, b, 0)
+    const R = P(a, -b, 0)
+    quad(px, up(L, wallH), up(F, wallH), F, L, speckle(wall[0], wall[1]))
+    tri(px, up(F, wallH), up(R, wallH), P(a, 0, ridgeH), wall[1])
+    quad(px, up(F, wallH), up(R, wallH), R, F, speckle(wall[1], '#6d553e'))
+    for (let x = 0; x < 16; x += 3) for (let h = 0; h <= wallH; h++) px(L[0] + x, L[1] + x / 2 - h, x === 0 ? '#5a3e28' : null)
+    for (let k = 0; k <= 16; k++) px(L[0] + k, L[1] + k / 2, OUTLINE)
+    for (let k = 0; k <= 13; k++) px(R[0] - k, R[1] + k / 2, OUTLINE)
+    quad(px, P(-1, b, 0.5), P(2, b, 0.5), P(2, b, 5), P(-1, b, 5), '#3b2619')
+    quad(px, P(-6, b, 2), P(-4, b, 2), P(-4, b, 4.5), P(-6, b, 4.5), '#2b1e16')
+    px(...P(-5, b, 3.5), '#e8b060')
+    // Faldón delantero (con luz) y el de atrás asomando.
+    const o = 1.2
+    quad(px, P(-a - o, 0, ridgeH), P(a + o, 0, ridgeH), P(a + o, -b - o, wallH - 1), P(-a - o, -b - o, wallH - 1), roof[2])
+    quad(px, P(-a - o, b + o, wallH - 1), P(a + o, b + o, wallH - 1), P(a + o, 0, ridgeH), P(-a - o, 0, ridgeH), (x, y) => ((y * 3 + x) % 5 === 0 ? roof[1] : roof[0]))
+    edge(px, P(-a - o, b + o, wallH - 1), P(a + o, b + o, wallH - 1), roof[2])
+    edge(px, P(-a - o, 0, ridgeH), P(a + o, 0, ridgeH), mixHex(roof[0], '#ffffff', 0.25))
+    // Chimenea con humo.
+    const [chx, chy] = P(-3, -2, ridgeH)
+    for (let h = 0; h < 4; h++) {
+      px(chx, chy - h, '#8d8473')
+      px(chx + 1, chy - h, '#6d6558')
+    }
+    shadow = { x: cx + 3, y: by - 2, rx: 14, ry: 6 }
   }
-  // Puerta en la pared izquierda; ventana en la derecha.
-  quad(px, [cx - 4.5, by - 2.2 - 4], [cx - 2, by - 1 - 4], [cx - 2, by - 1], [cx - 4.5, by - 2.2], '#3b2619')
-  if (variant % 2 === 0) quad(px, [cx + 3, by - 1.5 - 4], [cx + 5, by - 2.5 - 4], [cx + 5, by - 2.5 - 2.5], [cx + 3, by - 1.5 - 2.5], '#2b1e16')
-  // Tejado de paja a cuatro aguas, un poco más ancho que las paredes.
-  const top = by - wallH
-  const o = 1.5
-  const eL = [cx - w - o, top - w / 2]
-  const eF = [cx, top + o]
-  const eR = [cx + w + o, top - w / 2]
-  const apex = [cx, top - w / 2 - 5]
-  tri(px, eL, eF, apex, (x, y) => ((x + y * 2) % 4 === 0 ? roofMid : roofLight))
-  tri(px, eF, eR, apex, (x, y) => ((x - y * 2) % 4 === 0 ? roofDark : roofMid))
-  for (let k = 0; k <= w + o; k++) {
-    const t = k / (w + o)
-    px(eL[0] + k, eL[1] + t * (eF[1] - eL[1]), roofDark)
-    px(eR[0] - k, eR[1] + t * (eF[1] - eR[1]), '#5e4522')
-  }
-  px(apex[0], apex[1], roofLight)
-  return finish(art, { x: cx + 2, y: by - 2.5, rx: 10, ry: 5 })
+  return finish(art, shadow)
+}
+
+// Línea de un píxel entre dos puntos.
+function edge(px, a, b, color) {
+  const n = Math.ceil(Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])))
+  for (let k = 0; k <= n; k++) px(a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n, color)
+}
+
+function mixHex(a, b, t) {
+  const pa = parseInt(a.slice(1), 16)
+  const pb = parseInt(b.slice(1), 16)
+  return '#' + [16, 8, 0].map((sh) => Math.round(((pa >> sh) & 255) * (1 - t) + ((pb >> sh) & 255) * t).toString(16).padStart(2, '0')).join('')
 }
 
 export const PIXEL_PROP = { w: 20, h: 20, anchorX: 10, anchorY: 16 }
@@ -262,117 +339,97 @@ export function drawPixelCampfire() {
   return finish(art)
 }
 
-// ---------- Criaturas (12 x 12 aprox., mirando a la izquierda) ----------
-// m: color de la especie, l: su luz, d: su sombra, o: contorno, w/k: ojos, p: mejillas.
+// ---------- Criaturas en miniatura (para el mapa), mirando a la izquierda ----------
+// m: color de la especie, l: su luz, d: su sombra, o: contorno, k: ojos, p: mejillas.
+// En el editor y los bocadillos se usa otra versión grande y detallada.
 
-const BODIES = {
+const MINI_BODIES = {
   biped: [
-    '...oooooo...',
-    '..olllllmo..',
-    '.ollllllmmo.',
-    '.olwkllwkmo.',
-    '.olkkllkkmo.',
-    '.olpllllpmo.',
-    '..ommmmmmo..',
-    '.omllllmmmo.',
-    'omolllllmmoo',
-    '.olllllmmmo.',
-    '..ommmmmmo..',
-    '..omo..omo..',
-    '..oo....oo..',
+    '..oooo..',
+    '.ollllo.',
+    'olkllkmo',
+    'olpllpmo',
+    '.ommmmo.',
+    'omllllmo',
+    '.ollmmo.',
+    '.om..mo.',
+    '.oo..oo.',
   ],
   quadruped: [
-    '.o..o.........',
-    'omoomo........',
-    'ollllmo.......',
-    'olwkllmoooooo.',
-    'olkklllllllmmo',
-    'olplllllllmmmo',
-    '.ommllllllmmdo',
-    '..ommmmmmmmdo.',
-    '..omo.omo.omo.',
-    '..oo..oo..oo..',
+    '.o.o......',
+    'ollmo.....',
+    'okllmoooo.',
+    'olplllllmo',
+    '.ommmmmmdo',
+    '.om.om.omo',
+    '.o..o..o.o',
   ],
   serpentine: [
-    '.oooo...........',
-    'ollllo..........',
-    'olwkllo.........',
-    'olkkllo..oooo...',
-    '.olllmo.ollllo..',
-    '..ommlooollmmmo.',
-    '...omllllllmmo.o',
-    '....ommmmmmmoomo',
-    '.....ooooooo..o.',
+    '.ooo.......',
+    'okllo......',
+    'ollmo.ooo..',
+    '.omlooolmo.',
+    '..ommmmmmoo',
+    '...oooooo..',
   ],
   radial: [
-    '...oooooo...',
-    '..ollllllo..',
-    '.olllllllmo.',
-    '.olwkllwkmo.',
-    '.olkkllkkmo.',
-    '.olpllllpmo.',
-    '.ommmmmmmmo.',
-    '..om.mo.mo..',
-    '..om.mo.om..',
-    '..o..o...o..',
+    '..oooo..',
+    '.ollllo.',
+    'olkllkmo',
+    'ollllmmo',
+    '.ommmmo.',
+    '.om.mo..',
+    '.o.om.o.',
+    '...o....',
   ],
   ethereal: [
-    '...oooooo...',
-    '..ollllllo..',
-    '.olllllllmo.',
-    '.olwkllwkmo.',
-    '.olkkllkkmo.',
-    '.ollllllmmo.',
-    '.olllllmmmo.',
-    '.ollllmmmmo.',
-    '.ommmmmmmmo.',
-    '.om.om.om.o.',
-    '.o..o..o....',
+    '..oooo..',
+    '.ollllo.',
+    'olkllkmo',
+    'ollllmmo',
+    'olllmmmo',
+    'ommmmmmo',
+    'om.om.mo',
+    'o..o...o',
   ],
   amorphous: [
-    '....oooo....',
-    '..oolllloo..',
-    '.ollllllmmo.',
-    '.olwkllwkmo.',
-    'olkkllllkkmo',
-    'olpllllllpmo',
-    'olllllllmmmo',
-    '.ommmmmmmmo.',
-    '..oooooooo..',
+    '...ooo...',
+    '.oolllloo',
+    'olkllkmmo',
+    'olpllpmmo',
+    'ollllmmmo',
+    '.ooooooo.',
   ],
 }
 
 // Animales del ecosistema: dibujos propios con sus colores fijos.
-const ANIMALS = {
+const MINI_ANIMALS = {
   'moss-deer': {
     rows: [
-      'a.a...........',
-      '.aa.a.........',
-      '..aao.........',
-      '.omoomo.......',
-      '.ollllmo......',
-      'olwkllmoooooo.',
-      'olkklllllllmmo',
-      '.olllggglllmmo',
-      '..ommggggmmmdo',
-      '..ommmmmmmmdo.',
-      '..omo.omo.omo.',
-      '..oo..oo..oo..',
+      'a.a.......',
+      '.a........',
+      '.omo......',
+      'okllmo....',
+      'olllmoooo.',
+      '.olggglmmo',
+      '.ommmmmmdo',
+      '.om.om.omo',
+      '.o..o..o.o',
     ],
-    palette: { ...ramp('#c9973f'), a: '#6b4a2a', g: '#7fa860', w: '#fffaf0', k: '#2a2030' },
+    palette: { ...ramp('#c9973f'), a: '#6b4a2a', g: '#7fa860', k: '#2a2030' },
   },
-  stalker: { rows: BODIES.serpentine, palette: { ...ramp('#8a919b'), w: '#f2d16b', k: '#2a2030' } },
-  lantern: { rows: BODIES.radial, palette: { ...ramp('#6fc2c0'), w: '#fffaf0', k: '#2a2030', p: '#ffe9a0' } },
+  stalker: { rows: MINI_BODIES.serpentine, palette: { ...ramp('#8a919b'), k: '#f2d16b' } },
+  lantern: { rows: MINI_BODIES.radial, palette: { ...ramp('#6fc2c0'), k: '#2a2030' } },
 }
 
 export const DEFAULT_SPECIES_COLOR = '#a9c79a'
 
-// Devuelve el dibujo de una criatura (la especie del jugador o un animal), su tamaño en el mapa
+// Devuelve la miniatura de una criatura (la especie del jugador o un animal), su tamaño en el mapa
 // y dónde quedan los pies (anchorY, de 0 a 1).
-export function drawPixelCreature(creature) {
-  const animal = ANIMALS[creature.id]
-  const rows = animal ? animal.rows : BODIES[creature.parts?.body] ?? BODIES.biped
-  const palette = animal ? animal.palette : { ...ramp(creature.colors?.main ?? DEFAULT_SPECIES_COLOR), w: '#fffaf0', k: '#2a2030', p: '#e8a0a4' }
+export function drawPixelMini(creature) {
+  const animal = MINI_ANIMALS[creature.id]
+  const rows = animal ? animal.rows : MINI_BODIES[creature.parts?.body] ?? MINI_BODIES.biped
+  const palette = animal ? animal.palette : { ...ramp(creature.colors?.main ?? DEFAULT_SPECIES_COLOR), k: '#2a2030', p: '#e8a0a4' }
   const w = Math.max(...rows.map((r) => r.length))
   // Dos filas más abajo para la sombra suave bajo los pies.
   const h = rows.length + 2

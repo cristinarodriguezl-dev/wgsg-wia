@@ -2,7 +2,7 @@
 // el terreno y las chozas pintados en un canvas grande, y encima los habitantes yendo de un
 // sitio a otro. Se puede arrastrar para mirar alrededor.
 import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js'
-import { ART_SCALE, drawPixelCreature, drawPixelHut, drawPixelShrine, drawPixelTemple, drawPixelWell, PIXEL_HUT, PIXEL_PROP, PIXEL_TEMPLE } from './pixelArt.js'
+import { ART_SCALE, drawPixelMini, HOUSE_LOOKS, drawPixelHut, drawPixelShrine, drawPixelTemple, drawPixelWell, PIXEL_HUT, PIXEL_PROP, PIXEL_TEMPLE } from './pixelArt.js'
 import {
   buildLayout,
   buildTerrain,
@@ -102,8 +102,7 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
     sprite.height = art.h * ART_SCALE
     sprite.anchor.set(art.anchorX / art.w, art.anchorY / art.h)
   }
-  const HUT_VARIANTS = 4
-  const hutTextures = Array.from({ length: HUT_VARIANTS }, (_, v) => pixelTexture(drawPixelHut(v)))
+  const hutTextures = Array.from({ length: HOUSE_LOOKS }, (_, v) => pixelTexture(drawPixelHut(v)))
   const wellTexture = pixelTexture(drawPixelWell())
   const shrineTexture = pixelTexture(drawPixelShrine())
   const templeTexture = pixelTexture(drawPixelTemple())
@@ -116,9 +115,10 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
     tiles.forEach((t, k) => {
       if (t.type === 'water' || t.type === 'ice' || t.type === 'rock') blocked[k] = 1
     })
-    hutSprites = layout.huts.map((h, n) => {
+    hutSprites = layout.huts.map((h) => {
       blocked[h.j * MAP_SIZE + h.i] = 1
-      const sprite = new Sprite(hutTextures[(h.i * 7 + h.j * 3 + n) % HUT_VARIANTS])
+      // Cada casa tiene su aspecto fijo (forma y colores), elegido al colocarla.
+      const sprite = new Sprite(hutTextures[h.look % HOUSE_LOOKS])
       sprite.info = { kind: 'hut' }
       placeArt(sprite, PIXEL_HUT)
       const p = tileToScreen(h.i, h.j)
@@ -263,7 +263,7 @@ export async function createSettlementRenderer(parentElement, { settlement, spec
 
   // Aspecto en pixel art: textura y tamaño en el mapa.
   const pixelLook = (creature) => {
-    const art = drawPixelCreature(creature)
+    const art = drawPixelMini(creature)
     return { texture: pixelTexture(art.canvas), w: art.w, h: art.h, anchorY: art.anchorY }
   }
   const speciesLook = pixelLook(species)
