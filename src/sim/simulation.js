@@ -131,13 +131,20 @@ export function step(state) {
   return state
 }
 
+// Un día entero mientras el jugador no está conectado.
+export function stepAway(state) {
+  state.tick += TICKS_PER_DAY
+  state.day += 1
+  simulateDay(state, true)
+}
+
 export const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
 
 function zonesWithRole(state, role) {
   return state.zones.filter((zone) => state.animals.find((a) => a.id === zone.animalId)?.role === role)
 }
 
-function simulateDay(state) {
+function simulateDay(state, away = false) {
   const { intelligence, sociability, strength } = state.species.traits
   const prey = zonesWithRole(state, 'Presa')
   const predators = zonesWithRole(state, 'Depredador')
@@ -225,7 +232,7 @@ function simulateDay(state) {
     zone.population = Math.max(0, zone.population)
   }
 
-  godDay(state)
+  godDay(state, away)
 
   state.population = state.settlements.reduce((sum, s) => sum + s.population, 0)
   if (state.population === 0 && !state.extinct) {
