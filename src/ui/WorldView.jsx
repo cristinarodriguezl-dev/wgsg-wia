@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { createWorldRenderer } from '../render/worldRenderer.js'
 import ZoomButtons from './ZoomButtons.jsx'
+import { useResize } from './useResize.js'
 
 // Hueco donde PixiJS dibuja el planeta.
 // Se vuelve a crear solo si cambia el mundo; en cada tick solo se actualizan los marcadores.
@@ -49,6 +50,8 @@ export default function WorldView({ world, simState, onSelectSettlement, onPickP
     // reducedMotion se aplica en vivo con setReducedMotion; no hace falta recrear.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [world, ready])
+
+  useResize(containerRef, (width, height) => rendererRef.current?.resize(width, height))
 
   return (
     <>

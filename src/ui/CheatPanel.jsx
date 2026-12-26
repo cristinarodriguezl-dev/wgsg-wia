@@ -10,8 +10,9 @@ const SIZES = [
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 
 // Panel de trucos (solo cuentas de administrador). Va debajo de la ventana para ver el efecto mientras se usa.
+// barsPlace: dónde están las barras de fe, amor y miedo, para decirlo en la ayuda.
 // viewingId: el asentamiento que se está mirando; los trucos se aplican a ese salvo que se elija otro.
-export default function CheatPanel({ simState, viewingId, onCheat }) {
+export default function CheatPanel({ simState, viewingId, onCheat, barsPlace = 'a la izquierda' }) {
   const [chosenId, setChosenId] = useState(null)
   const settlements = simState.settlements
   const target = settlements.find((s) => s.id === (viewingId ?? chosenId)) ?? settlements[0]
@@ -101,7 +102,7 @@ export default function CheatPanel({ simState, viewingId, onCheat }) {
               <input type="range" min="0" max="100" value={Math.round(target.fatigue)} onChange={(e) => cheat('bond', { values: { fatigue: Number(e.target.value) } })} />
               <span>{Math.round(target.fatigue)}</span>
             </label>
-            <p className="hint">Fe, amor y miedo se cambian pulsando sobre sus barras, a la izquierda.</p>
+            <p className="hint">Fe, amor y miedo se cambian pulsando sobre sus barras, {barsPlace}.</p>
             <p className="hint">Los trucos cambian tu partida de verdad y se guardan con ella.</p>
           </div>
         </>

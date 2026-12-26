@@ -74,6 +74,10 @@ export function createPixelPass(width, height, camera) {
   const scene = new THREE.Scene().add(quad)
   return {
     flash,
+    resize(nextWidth, nextHeight) {
+      target.setSize(nextWidth, nextHeight)
+      material.uniforms.size.value.set(nextWidth, nextHeight)
+    },
     render(renderer, world) {
       renderer.setRenderTarget(target)
       renderer.render(world, camera)

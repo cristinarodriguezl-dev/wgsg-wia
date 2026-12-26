@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { HUNT_RANGE, DANGER_RANGE } from '../sim/simulation.js'
 import ZoomButtons from './ZoomButtons.jsx'
+import { useResize } from './useResize.js'
 
 // Vista de cerca de un asentamiento. Se crea al entrar y se actualiza en cada tick.
 // onTap avisa de lo que se ha pulsado dentro (una casa, un habitante...) para enseñar su bocadillo.
@@ -61,6 +62,8 @@ export default function SettlementView({ world, simState, settlementId, onTap, r
     // Solo se recrea al cambiar de asentamiento o si se muda a otro sitio.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settlementId, world, settlement?.x, settlement?.y])
+
+  useResize(containerRef, (width, height) => rendererRef.current?.resize(width, height))
 
   return (
     <>

@@ -208,6 +208,16 @@ input[type='range'] {
   line-height: 0;
 }
 
+/* El hueco del planeta y de la aldea llena la ventana; cada dibujo se ajusta a su tamaño. */
+.world-view {
+  width: 100%;
+  height: 100%;
+}
+
+.world-view canvas {
+  max-width: none;
+}
+
 /* Campos de los márgenes */
 .field {
   display: flex;
@@ -873,7 +883,7 @@ select:focus-visible {
 .map-bubble {
   position: absolute;
   z-index: 1;
-  max-height: 464px;
+  max-height: calc(100% - 16px);
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -959,8 +969,7 @@ select:focus-visible {
 /* Aldea en 3D pixelado */
 .village-canvas {
   display: block;
-  width: 640px;
-  height: 480px;
+  flex: none;
   cursor: grab;
   touch-action: none;
 }
@@ -1013,4 +1022,293 @@ select:focus-visible {
   position: absolute;
   padding: 0 40px;
   text-align: center;
+}
+
+/* ---------- Pantallas pequeñas: móviles y tabletas (clase puesta en usePhone.js) ----------
+   La ventana va arriba y el margen debajo; con el móvil tumbado, la ventana a la izquierda y el margen a la derecha.
+   La página no se desplaza: solo lo que hay dentro del margen. */
+.phone .app {
+  padding: 16px 12px;
+}
+
+/* Botones que se aciertan con el dedo: 44 píxeles de alto. */
+.phone button,
+.phone select,
+.phone input[type='text'],
+.phone input[type='email'],
+.phone input[type='password'] {
+  min-height: 44px;
+  touch-action: manipulation;
+}
+
+.phone input[type='range'] {
+  height: 36px;
+  margin: 0;
+}
+
+.phone .check-row,
+.phone .options-panel label {
+  min-height: 44px;
+}
+
+.phone input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+.phone button.small,
+.phone .swatch {
+  width: 44px;
+}
+
+.phone .trait {
+  grid-template-columns: 1fr 44px 26px 44px;
+}
+
+.phone .swatches {
+  gap: 10px;
+}
+
+.phone .speed-buttons button {
+  min-width: 48px;
+}
+
+.phone .window-layout {
+  position: fixed;
+  inset: 0;
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  justify-content: stretch;
+  gap: 8px;
+  padding: 8px;
+}
+
+.phone .window-frame {
+  flex: 0 0 42%;
+  align-self: stretch;
+  padding: 7px;
+}
+
+.phone .game-layout .window-frame {
+  flex-basis: 46%;
+}
+
+.phone .window-glass {
+  width: 100%;
+  height: 100%;
+}
+
+.phone .phone-side {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.phone .phone-side > .margin {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+  padding: 12px 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Lo que no cabe se desplaza; nada se aplasta para caber. */
+.phone .phone-side > .margin > * {
+  flex-shrink: 0;
+}
+
+.phone .settlement-list,
+.phone .phone-side .event-log {
+  max-height: none;
+  overflow: visible;
+}
+
+.phone-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.phone-bar > button,
+.phone-bar > .time-row {
+  flex: 1 1 auto;
+}
+
+.phone-bar > .status {
+  flex-basis: 100%;
+}
+
+.phone-tabs {
+  display: flex;
+  gap: 6px;
+}
+
+.phone-tabs button {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 7px 2px;
+  font-size: 0.9rem;
+}
+
+.phone .link-button {
+  align-items: center;
+}
+
+/* En una pantalla táctil el último botón tocado se queda como si tuviera el ratón encima: este no debe oscurecerse. */
+.phone .speech-ignore:hover:not(:disabled) {
+  background: transparent;
+}
+
+.phone-tabs button.selected {
+  border-color: var(--accent);
+  color: #e8c36a;
+  background: linear-gradient(#2a2730, #35313b);
+}
+
+.tab-notice {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #f1d58a;
+}
+
+.phone .planet-canvas {
+  width: auto;
+  height: 94%;
+  max-width: 94%;
+  object-fit: contain;
+}
+
+.phone .scene-ground {
+  padding-bottom: 0;
+}
+
+.phone .scene-ground .creature-canvas {
+  position: absolute;
+  bottom: 10.4%;
+}
+
+.phone .zoom-buttons button {
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
+}
+
+/* El botón de giro sigue pequeño, pero responde también si se toca alrededor. */
+.phone .turn-toggle {
+  min-height: 0;
+}
+
+.phone .turn-toggle::after {
+  content: '';
+  position: absolute;
+  inset: -8px -8px -10px -14px;
+}
+
+.phone .turn-toggle ~ .zoom-buttons {
+  top: 44px;
+}
+
+/* El bocadillo con botones se abre como ficha sobre el margen, con la ventana a la vista. */
+.phone .map-bubble.sheet {
+  position: fixed;
+  z-index: 3;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  max-height: calc(50% - 8px);
+}
+
+.phone .bubble-close {
+  top: 0;
+  right: 0;
+  width: 44px;
+}
+
+/* Preguntas y bienvenida: ocupan toda la pantalla, porque en la ventana pequeña no caben. */
+.phone .speech-overlay,
+.phone .welcome-overlay {
+  position: fixed;
+  z-index: 4;
+  padding: 12px;
+}
+
+.phone .speech-scene {
+  max-width: 560px;
+  max-height: 100%;
+}
+
+.phone .speech-bubble {
+  margin-bottom: 40px;
+  max-height: calc(100dvh - 64px);
+  overflow-y: auto;
+}
+
+.phone .speech-speaker {
+  max-width: 96px;
+  text-align: center;
+}
+
+.phone .welcome-card {
+  width: 100%;
+  max-width: 420px;
+  max-height: 100%;
+}
+
+.phone .welcome-card .event-log {
+  flex: 0 1 auto;
+  max-height: none;
+}
+
+.phone .cheat-panel {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  box-shadow: none;
+}
+
+@media (orientation: landscape) {
+  /* Con el móvil tumbado hay poca altura: título más pequeño para que quepa el panel. */
+  .phone .main-menu {
+    gap: 10px;
+    margin-top: 0;
+  }
+
+  .phone .game-title canvas {
+    width: min(510px, 75vh);
+  }
+
+  .phone .window-layout {
+    flex-direction: row;
+  }
+
+  .phone .window-frame,
+  .phone .game-layout .window-frame {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .phone .phone-side {
+    flex: 0 0 clamp(260px, 36%, 340px);
+  }
+
+  .phone .map-bubble.sheet {
+    left: auto;
+    width: clamp(260px, 36%, 340px);
+    max-height: calc(100% - 16px);
+  }
 }

@@ -17,10 +17,9 @@ export default function PlanetEditor({ planet, onChange, onBack, onNext }) {
             Ajusta las barras para dar forma al mundo donde vivirá tu especie. Cada valor tiene
             consecuencias para la vida.
           </p>
-          <div className="margin-spacer" />
-          <button onClick={onBack}>Atrás</button>
         </>
       }
+      back={<button onClick={onBack}>Atrás</button>}
       right={
         <>
           {PLANET_SLIDERS.map((slider) => (
@@ -42,11 +41,12 @@ export default function PlanetEditor({ planet, onChange, onBack, onNext }) {
               <span className="hint">{getSliderEffect(slider, planet[slider.key])}</span>
             </label>
           ))}
-          <div className="margin-spacer" />
-          <button className="primary" onClick={onNext}>
-            Siguiente: tu especie
-          </button>
         </>
+      }
+      next={
+        <button className="primary" onClick={onNext}>
+          Siguiente: tu especie
+        </button>
       }
     >
       <PlanetPreview planet={planet} size={420} />

@@ -4,8 +4,8 @@ import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js
 import { drawPlanet } from './planetTexture.js'
 import { drawCreatureMini } from './pixelCreature.js'
 
-const WIDTH = 640
-const HEIGHT = 480
+// El dibujo mide 480 en su lado corto (en el ordenador, 640 x 480) y se encoge o estira hasta llenar la ventana.
+const SHORT_SIDE = 480
 const PLANET_SIZE = 460
 const ZONE_RADIUS = 26
 const MAX_DOTS_PER_ZONE = 12
@@ -27,20 +27,34 @@ function paintPlanetOnce(canvas, planet) {
   return planetCache
 }
 
+// Medidas del dibujo para una ventana de width x height píxeles de pantalla.
+// unit: cuánto mide en el dibujo un píxel de pantalla (1 en el ordenador, más en un móvil).
+function measure(width, height) {
+  const unit = SHORT_SIDE / Math.min(width, height)
+  // En pantallas pequeñas se pinta con más puntos para que no se vea borroso.
+  const resolution = unit > 1 ? Math.min(2, window.devicePixelRatio) / unit : 1
+  return { width: width * unit, height: height * unit, unit, resolution }
+}
+
 export async function createWorldRenderer(parentElement, { planet, species, animals }, initialState, { onSelect, onPick, onTap, onHover, reducedMotion = false }) {
   let calm = reducedMotion
+  let view = measure(parentElement.clientWidth, parentElement.clientHeight)
+  // En un móvil las criaturas y los números se agrandan para que no salgan diminutos.
+  const boost = () => Math.max(1, view.unit)
   const app = new Application()
   await app.init({
-    width: WIDTH,
-    height: HEIGHT,
+    width: view.width,
+    height: view.height,
+    resolution: view.resolution,
     background: '#0f1424',
     antialias: true,
   })
 
-  app.stage.addChild(drawStars())
+  let stars = drawStars(view.width, view.height)
+  app.stage.addChild(stars)
 
   const world = new Container()
-  world.position.set(WIDTH / 2, HEIGHT / 2)
+  world.position.set(view.width / 2, view.height / 2)
   app.stage.addChild(world)
 
   // El planeta se pinta una vez en un canvas y se usa como textura.
@@ -110,6 +124,7 @@ export async function createWorldRenderer(parentElement, { planet, species, anim
     marker.addChild(ring, sprite, label)
     marker.settlementId = settlement.id
     marker.phase = settlement.id * 0.7
+    marker.scale.set(boost())
     markers.addChild(marker)
     return { marker, ring, sprite, label, stage: null, knows: null }
   }
@@ -150,15 +165,15 @@ export async function createWorldRenderer(parentElement, { planet, species, anim
   update(initialState)
 
   // ---------- Zoom, arrastrar y tocar ----------
-  const MAX_ZOOM = 3
+  const maxZoom = () => 3 * boost()
   const clampWorld = () => {
     const room = (PLANET_SIZE / 2) * (world.scale.x - 1) + 20 * (world.scale.x - 1)
-    world.x = Math.min(WIDTH / 2 + room, Math.max(WIDTH / 2 - room, world.x))
-    world.y = Math.min(HEIGHT / 2 + room, Math.max(HEIGHT / 2 - room, world.y))
+    world.x = Math.min(view.width / 2 + room, Math.max(view.width / 2 - room, world.x))
+    world.y = Math.min(view.height / 2 + room, Math.max(view.height / 2 - room, world.y))
   }
-  function zoomAt(factor, px = WIDTH / 2, py = HEIGHT / 2) {
+  function zoomAt(factor, px = view.width / 2, py = view.height / 2) {
     const old = world.scale.x
-    const next = Math.min(MAX_ZOOM, Math.max(1, old * factor))
+    const next = Math.min(maxZoom(), Math.max(1, old * factor))
     world.x = px - ((px - world.x) * next) / old
     world.y = py - ((py - world.y) * next) / old
     world.scale.set(next)
@@ -166,7 +181,7 @@ export async function createWorldRenderer(parentElement, { planet, species, anim
   }
   const toView = (e) => {
     const rect = app.canvas.getBoundingClientRect()
-    return [((e.clientX - rect.left) * WIDTH) / rect.width, ((e.clientY - rect.top) * HEIGHT) / rect.height]
+    return [((e.clientX - rect.left) * view.width) / rect.width, ((e.clientY - rect.top) * view.height) / rect.height]
   }
   const onWheel = (e) => {
     e.preventDefault()
@@ -180,7 +195,7 @@ export async function createWorldRenderer(parentElement, { planet, species, anim
     let best = null
     for (const view of markerViews.values()) {
       const d = Math.hypot(view.marker.x - p.x, view.marker.y - (p.y + 6))
-      if (d < 16 / Math.sqrt(world.scale.x) + 4 && (!best || d < best.d)) best = { d, view }
+      if (d < boost() * (16 / Math.sqrt(world.scale.x) + 4) && (!best || d < best.d)) best = { d, view }
     }
     if (best) return { kind: 'settlement', id: best.view.marker.settlementId }
     const zone = initialState.zones.findIndex((z) => Math.hypot(z.x * PLANET_RADIUS - p.x, z.y * PLANET_RADIUS - p.y) < ZONE_RADIUS)
@@ -192,11 +207,27 @@ export async function createWorldRenderer(parentElement, { planet, species, anim
   app.stage.eventMode = 'static'
   app.stage.hitArea = app.screen
   let drag = null
-  app.stage.on('pointerdown', (e) => (drag = { x: e.global.x - world.x, y: e.global.y - world.y, startX: e.global.x, startY: e.global.y, moved: false }))
-  app.stage.on('pointerupoutside', () => (drag = null))
+  // Dedos (o ratón) apoyados ahora mismo. Con dos se acerca o aleja y se mueve el planeta a la vez.
+  const pointers = new Map()
+  let pinch = null
+  const readPinch = () => {
+    const [a, b] = [...pointers.values()]
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, length: Math.hypot(a.x - b.x, a.y - b.y) }
+  }
+  app.stage.on('pointerdown', (e) => {
+    pointers.set(e.pointerId, { x: e.global.x, y: e.global.y })
+    drag = pointers.size === 1 ? { x: e.global.x - world.x, y: e.global.y - world.y, startX: e.global.x, startY: e.global.y, moved: false } : null
+    pinch = pointers.size === 2 ? readPinch() : null
+  })
+  const release = (e) => {
+    pointers.delete(e.pointerId)
+    drag = pinch = null
+  }
+  app.stage.on('pointerupoutside', release)
+  app.stage.on('pointercancel', release)
   app.stage.on('pointerup', (e) => {
     const tapped = drag && !drag.moved
-    drag = null
+    release(e)
     if (!tapped) return
     const thing = thingAt(e.global.x, e.global.y)
     if (picking) {
@@ -207,21 +238,33 @@ export async function createWorldRenderer(parentElement, { planet, species, anim
       return
     }
     if (thing?.kind === 'settlement') onSelect(thing.id)
-    else if (thing?.kind === 'zone') onTap?.({ kind: 'zone', index: thing.index, x: e.global.x, y: e.global.y })
+    else if (thing?.kind === 'zone') onTap?.({ kind: 'zone', index: thing.index, x: e.global.x / view.unit, y: e.global.y / view.unit })
     else onTap?.(null)
   })
   app.stage.on('pointermove', (e) => {
+    if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.global.x, y: e.global.y })
+    if (pinch) {
+      const now = readPinch()
+      world.x += now.x - pinch.x
+      world.y += now.y - pinch.y
+      zoomAt(now.length / Math.max(1, pinch.length), now.x, now.y)
+      pinch = now
+      return
+    }
     if (drag) {
-      if (Math.hypot(e.global.x - drag.startX, e.global.y - drag.startY) > 5) drag.moved = true
+      // Un dedo tiembla más que un ratón: se le deja más margen antes de contarlo como arrastrar.
+      const slack = e.pointerType === 'mouse' ? 5 : 10 * view.unit
+      if (Math.hypot(e.global.x - drag.startX, e.global.y - drag.startY) > slack) drag.moved = true
       if (drag.moved && world.scale.x > 1) {
         world.position.set(e.global.x - drag.x, e.global.y - drag.y)
         clampWorld()
       }
       return
     }
+    if (e.pointerType !== 'mouse') return
     const thing = thingAt(e.global.x, e.global.y)
     app.canvas.style.cursor = picking ? 'crosshair' : thing?.kind === 'settlement' || thing?.kind === 'zone' ? 'pointer' : 'default'
-    onHover?.(thing?.kind === 'settlement' ? { id: thing.id, x: e.global.x, y: e.global.y } : null)
+    onHover?.(thing?.kind === 'settlement' ? { id: thing.id, x: e.global.x / view.unit, y: e.global.y / view.unit } : null)
   })
 
   // Movimiento suave: los puntitos deambulan cerca de su sitio y las criaturas se balancean.
@@ -240,10 +283,25 @@ export async function createWorldRenderer(parentElement, { planet, species, anim
     }
   })
 
+  // El tamaño en pantalla lo da la ventana, no el dibujo.
+  Object.assign(app.canvas.style, { display: 'block', width: '100%', height: '100%' })
   parentElement.appendChild(app.canvas)
 
   return {
     update,
+    // La ventana ha cambiado de tamaño (al girar el móvil, por ejemplo).
+    resize(width, height) {
+      if (!width || !height) return
+      view = measure(width, height)
+      app.renderer.resize(view.width, view.height, view.resolution)
+      app.stage.removeChild(stars)
+      stars.destroy()
+      stars = drawStars(view.width, view.height)
+      app.stage.addChildAt(stars, 0)
+      for (const { marker } of markerViews.values()) marker.scale.set(boost())
+      world.position.set(view.width / 2, view.height / 2)
+      clampWorld()
+    },
     setPicking(value) {
       picking = value
     },
@@ -259,7 +317,7 @@ export async function createWorldRenderer(parentElement, { planet, species, anim
 }
 
 // Estrellas fijas de fondo (se dibujan una vez).
-function drawStars() {
+function drawStars(width, height) {
   const stars = new Graphics()
   let seed = 7
   const random = () => {
@@ -267,7 +325,7 @@ function drawStars() {
     return seed / 2147483647
   }
   for (let i = 0; i < 90; i++) {
-    stars.circle(random() * WIDTH, random() * HEIGHT, random() * 1.2 + 0.3).fill({
+    stars.circle(random() * width, random() * height, random() * 1.2 + 0.3).fill({
       color: '#ffffff',
       alpha: random() * 0.6 + 0.2,
     })
