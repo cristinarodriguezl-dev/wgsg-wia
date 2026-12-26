@@ -2,6 +2,7 @@
 // en casillas, los árboles, las chozas, los campos y la plaza con la hoguera.
 // Se pinta en un canvas grande una sola vez (y otra vez si cambia el número de chozas);
 // los habitantes se mueven encima con PixiJS.
+import { drawPixelCampfire } from './pixelArt.js'
 import { computeSeaLevel, terrainAt, valueNoise3 } from '../sim/geography.js'
 
 export const MAP_SIZE = 56 // casillas por lado
@@ -23,6 +24,13 @@ const clamp01 = (v) => Math.max(0, Math.min(1, v))
 // Centro de una casilla en el canvas.
 export function tileToScreen(i, j) {
   return { x: (i - j) * (TILE_W / 2) + CANVAS_W / 2, y: (i + j) * (TILE_H / 2) + TOP + TILE_H / 2 }
+}
+
+// Lo contrario: de un punto del canvas a la casilla que hay debajo.
+export function screenToTile(x, y) {
+  const a = (x - CANVAS_W / 2) / (TILE_W / 2)
+  const b = (y - TOP - TILE_H / 2) / (TILE_H / 2)
+  return { i: Math.round((a + b) / 2), j: Math.round((b - a) / 2) }
 }
 
 function seededRandom(seed) {
@@ -74,13 +82,14 @@ const tileAt = (tiles, i, j) => (i >= 0 && j >= 0 && i < MAP_SIZE && j < MAP_SIZ
 
 // ---------- Distribución del asentamiento ----------
 
-// Coloca chozas alrededor de la plaza (una por cada 4 habitantes) y campos más afuera.
+// Coloca casas alrededor de la plaza (una por cada 5 habitantes), separadas entre sí,
+// caminos de tierra desde cada puerta hasta la plaza, y campos más afuera.
 // Siempre en el mismo orden, así al crecer solo se añaden cosas nuevas.
 export function buildLayout(tiles, settlement) {
   const c = MAP_SIZE / 2
   const huts = []
   const fields = []
-  const hutCount = Math.min(40, Math.max(2, Math.ceil(settlement.population / 4)))
+  const hutCount = Math.min(30, Math.max(2, Math.ceil(settlement.population / 5)))
   const fieldCount = settlement.stage === 'camp' ? 0 : Math.min(18, Math.ceil(settlement.population / 8))
   const used = new Set()
   const key = (i, j) => i * 1000 + j
@@ -111,42 +120,108 @@ export function buildLayout(tiles, settlement) {
       }
     }
   }
-  // Pozo y altar junto a la plaza (con su casilla de delante libre para ponerse a usarlos).
-  const spotNear = (preferred) => {
+  // Pozo, altar y templo junto a la plaza; casas más afuera. Cada edificio ocupa en el suelo
+  // lo mismo que su dibujo (casa 2x2 casillas, templo 3x3, pozo y altar 1) y alrededor deja
+  // al menos una casilla libre, así nada se pisa y siempre se puede pasar entre ellos.
+  // (i, j) es la casilla de delante a la derecha del edificio; la puerta mira hacia abajo a la izquierda
+  // y la casilla de delante de la puerta (door) se queda libre para llegar andando.
+  const solid = new Set() // casillas ocupadas por edificios
+  const structure = (i, j, size) => {
+    const back = Math.floor((size - 1) / 2)
+    return { i, j, size, door: { i: i - back, j: j + 1 }, center: { i: i - (size - 1) / 2, j: j - (size - 1) / 2 } }
+  }
+  const footprint = (i, j, size) => {
+    const cells = []
+    for (let a = 0; a < size; a++) for (let b = 0; b < size; b++) cells.push([i - a, j - b])
+    return cells
+  }
+  const fits = (s, margin, minRing) => {
+    const cells = footprint(s.i, s.j, s.size)
+    if (!cells.every(([a, b]) => free(a, b) && Math.max(Math.abs(a - c), Math.abs(b - c)) >= minRing)) return false
+    if (!free(s.door.i, s.door.j)) return false
+    for (let a = s.i - s.size + 1 - margin; a <= s.i + margin; a++) {
+      for (let b = s.j - s.size + 1 - margin; b <= s.j + margin; b++) if (solid.has(key(a, b))) return false
+    }
+    return true
+  }
+  const build = (s) => {
+    footprint(s.i, s.j, s.size).forEach(([a, b]) => {
+      used.add(key(a, b))
+      solid.add(key(a, b))
+    })
+    used.add(key(s.door.i, s.door.j))
+    return s
+  }
+  const spotNear = (preferred, size, margin = 1) => {
     for (const [i, j] of [preferred, ...ring]) {
-      if (free(i, j) && free(i, j + 1)) {
-        used.add(key(i, j))
-        used.add(key(i, j + 1))
-        return { i, j }
-      }
+      const s = structure(i, j, size)
+      if (fits(s, margin, 2)) return build(s)
     }
     return null
   }
-  const well = spotNear([c - 2, c - 1])
+  const well = spotNear([c - 2, c - 1], 1)
   // El altar solo aparece cuando la especie ya conoce al jugador (paso 4: relación con el dios).
-  const shrine = settlement.knowsGod ? spotNear([c + 1, c - 3]) : null
+  const shrine = settlement.knowsGod ? spotNear([c + 1, c - 3], 1) : null
+  // El templo, cuando te lo construyen (también mientras lo levantan), con más espacio alrededor.
+  const temple = settlement.knowsGod && (settlement.temple || settlement.effects?.build) ? spotNear([c + 4, c], 3, 2) : null
 
-  // Casas: una casilla libre con otra libre delante de la puerta (que mira hacia abajo a la izquierda), dejando calles.
-  for (const [i, j] of ring) {
-    if (huts.length >= hutCount) break
-    if ((i + j) % 2 !== 0 || (i % 3 === 0 && j % 3 === 0)) continue
-    if (free(i, j) && free(i, j + 1)) {
-      huts.push({ i, j })
-      used.add(key(i, j))
+  // Casas: 2x2 casillas, nunca pegadas a la plaza (queda un anillo para andar alrededor).
+  // Entre dos casas se dejan dos casillas si cabe (si no, una), y el orden lleva un poco de azar fijo
+  // (según la casilla) para que no salgan en filas perfectas.
+  const jitter = (i, j) => ((Math.sin(i * 12.9898 + j * 78.233) * 43758.5453) % 1 + 1) % 1
+  const candidates = ring.filter(([, , r]) => r >= 4).sort((a, b) => a[2] + jitter(a[0], a[1]) * 2.5 - (b[2] + jitter(b[0], b[1]) * 2.5))
+  // Si en un sitio estrecho no cabe ninguna casa, se vuelve a probar con menos hueco,
+  // para que nunca quede una aldea sin casas.
+  for (const margin of [2, 1, 0]) {
+    for (const [i, j] of candidates) {
+      if (huts.length >= hutCount) break
+      const s = structure(i, j, 2)
+      if (fits(s, margin, 3)) huts.push({ ...build(s), look: Math.floor(jitter(j, i) * 1000) })
+    }
+    if (huts.length >= hutCount || (huts.length && margin === 1)) break
+  }
+
+  // Caminos: desde la plaza hasta cada puerta (y hasta el pozo, el altar y el templo)
+  // por el camino más corto. Como todos salen de la plaza, se juntan en calles.
+  const parent = new Map([[key(c, c), null]])
+  const queue2 = [[c, c]]
+  const passable = (i, j) => reachable.has(key(i, j)) && (!used.has(key(i, j)) || Math.max(Math.abs(i - c), Math.abs(j - c)) <= 1)
+  while (queue2.length) {
+    const [i, j] = queue2.shift()
+    for (const [a, b] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+      const k = key(i + a, j + b)
+      if (parent.has(k) || Math.max(Math.abs(i + a - c), Math.abs(j + b - c)) > CLEAR_RADIUS) continue
+      const isGoal = [...huts, well, shrine, temple].some((h) => h && h.door.i === i + a && h.door.j === j + b)
+      if (!passable(i + a, j + b) && !isGoal) continue
+      parent.set(k, [i, j])
+      if (!isGoal) queue2.push([i + a, j + b])
     }
   }
+  const pathSet = new Set()
+  for (const h of [...huts, well, shrine, temple]) {
+    if (!h) continue
+    let step = parent.get(key(h.door.i, h.door.j)) ? [h.door.i, h.door.j] : null
+    while (step && Math.max(Math.abs(step[0] - c), Math.abs(step[1] - c)) > 1) {
+      pathSet.add(key(step[0], step[1]))
+      step = parent.get(key(step[0], step[1]))
+    }
+  }
+  const paths = [...pathSet].map((k) => ({ i: Math.floor(k / 1000), j: k % 1000 }))
+  pathSet.forEach((k) => used.add(k))
+
   // Campos de 2x2 en tierra fértil, más lejos que las chozas.
   const farthestHut = huts.reduce((m, h) => Math.max(m, Math.abs(h.i - c), Math.abs(h.j - c)), 2)
   for (const [i, j, r] of ring) {
     if (fields.length >= fieldCount) break
     if (r < farthestHut + 2 || r > CLEAR_RADIUS - 1 || i % 3 !== 0 || j % 3 !== 0) continue
     const cells = [[i, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]]
-    if (cells.every(([a, b]) => free(a, b) && tileAt(tiles, a, b).type !== 'sand')) {
+    const nearBuilding = cells.some(([a, b]) => [-1, 0, 1].some((da) => [-1, 0, 1].some((db) => solid.has(key(a + da, b + db)))))
+    if (!nearBuilding && cells.every(([a, b]) => free(a, b) && tileAt(tiles, a, b).type !== 'sand')) {
       fields.push({ i, j })
       cells.forEach(([a, b]) => used.add(key(a, b)))
     }
   }
-  return { huts, fields, well, shrine, used, center: { i: c, j: c } }
+  return { huts, fields, paths, well, shrine, temple, used, solid, center: { i: c, j: c } }
 }
 
 // ---------- Dibujo ----------
@@ -313,10 +388,42 @@ export function drawBuildings(canvas, layout) {
   }
   const ctx = canvas.getContext('2d')
   ctx.clearRect(0, 0, CANVAS_W, CANVAS_H)
+  // Caminos de tierra pisada: una banda que une el centro de cada casilla del camino con sus vecinas
+  // (y con la plaza y las puertas), con los bordes suaves. Encima, alguna piedrecita.
+  const key = (i, j) => i * 1000 + j
+  const onPath = new Set(layout.paths.map((p) => key(p.i, p.j)))
+  const ends = new Set([...layout.huts, layout.well, layout.shrine, layout.temple].filter(Boolean).map((s) => key(s.door.i, s.door.j)))
+  const c = layout.center
+  const isRoad = (i, j) => onPath.has(key(i, j)) || ends.has(key(i, j)) || (Math.abs(i - c.i) <= 1 && Math.abs(j - c.j) <= 1)
+  ctx.lineCap = 'round'
+  for (const [width, color] of [[13, 'rgba(140, 110, 76, 0.35)'], [9, 'rgba(146, 116, 80, 0.8)'], [4, 'rgba(172, 142, 102, 0.45)']]) {
+    ctx.strokeStyle = color
+    ctx.lineWidth = width
+    ctx.beginPath()
+    for (const p of layout.paths) {
+      const a = tileToScreen(p.i, p.j)
+      for (const [di, dj] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+        if (!isRoad(p.i + di, p.j + dj)) continue
+        const b = tileToScreen(p.i + di, p.j + dj)
+        ctx.moveTo(a.x, a.y)
+        ctx.lineTo(b.x, b.y)
+      }
+    }
+    ctx.stroke()
+  }
+  for (const p of layout.paths) {
+    const random = seededRandom(p.i * 31 + p.j * 17 + 3)
+    if (random() < 0.4) {
+      const { x, y } = tileToScreen(p.i, p.j)
+      ctx.fillStyle = 'rgba(120, 112, 100, 0.8)'
+      ctx.fillRect(Math.round(x + (random() - 0.5) * 10), Math.round(y + (random() - 0.5) * 4), 2, 2)
+    }
+  }
+  // Tierra delante de cada puerta.
   for (const h of layout.huts) {
-    const { x, y } = tileToScreen(h.i, h.j + 1)
-    ctx.fillStyle = 'rgba(150, 118, 82, 0.7)'
-    diamond(ctx, x, y, TILE_W * 0.8, TILE_H * 0.8)
+    const { x, y } = tileToScreen(h.door.i, h.door.j)
+    ctx.fillStyle = 'rgba(150, 118, 82, 0.75)'
+    diamond(ctx, x, y, TILE_W * 0.85, TILE_H * 0.85)
     ctx.fill()
   }
   for (const f of layout.fields) {
@@ -589,295 +696,8 @@ function drawRock(ctx, tile, random) {
   }
 }
 
-// Cada casa va en su propio canvas para que PixiJS la ordene con los habitantes
-// (así tapa a quien pasa por detrás). El centro de su planta queda en (HUT_ANCHOR_X, HUT_ANCHOR_Y).
-export const HUT_CANVAS_W = 48
-export const HUT_CANVAS_H = 48
-export const HUT_ANCHOR_X = 24
-export const HUT_ANCHOR_Y = 38
-export const HUT_VARIANTS = 4
-
-const WALLS = [
-  [196, 172, 132],
-  [178, 150, 112],
-  [204, 186, 150],
-  [168, 146, 118],
-]
-const ROOFS = [
-  [196, 160, 96],
-  [170, 134, 80],
-  [150, 118, 74],
-  [184, 150, 98],
-]
-
-export function drawHutCanvas(variant) {
-  const canvas = document.createElement('canvas')
-  canvas.width = HUT_CANVAS_W * 2
-  canvas.height = HUT_CANVAS_H * 2
-  const ctx = canvas.getContext('2d')
-  ctx.scale(2, 2)
-  drawHouse(ctx, HUT_ANCHOR_X, HUT_ANCHOR_Y, variant % HUT_VARIANTS, seededRandom(variant * 131 + 7))
-  return canvas
-}
-
-const shade = (c, k) => `rgb(${Math.round(Math.min(255, c[0] * k))}, ${Math.round(Math.min(255, c[1] * k))}, ${Math.round(Math.min(255, c[2] * k))})`
-
-function polygon(ctx, points, fill) {
-  ctx.fillStyle = fill
-  ctx.beginPath()
-  points.forEach(([px, py], k) => (k ? ctx.lineTo(px, py) : ctx.moveTo(px, py)))
-  ctx.closePath()
-  ctx.fill()
-}
-
-// Casa de planta cuadrada vista en isométrico: paredes de adobe y madera,
-// tejado de paja a dos aguas, puerta y ventana. La luz viene de la izquierda.
-function drawHouse(ctx, x, y, variant, random) {
-  const hw = TILE_W * 0.42
-  const hh = TILE_H * 0.42
-  const wallH = 9 + (variant % 2) * 2
-  const ridgeH = 11
-  const wall = WALLS[variant]
-  const roof = ROOFS[variant]
-  const top = [x, y - hh]
-  const right = [x + hw, y]
-  const bottom = [x, y + hh]
-  const left = [x - hw, y]
-  const up = ([px, py], h) => [px, py - h]
-  const mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]
-  const ridgeA = up(mid(left, top), wallH + ridgeH)
-  const ridgeB = up(mid(bottom, right), wallH + ridgeH)
-
-  // Sombra en el suelo.
-  ctx.fillStyle = 'rgba(10, 15, 5, 0.3)'
-  ctx.beginPath()
-  ctx.ellipse(x + 6, y + 2, hw * 1.25, hh * 1.3, 0, 0, Math.PI * 2)
-  ctx.fill()
-
-  // Pared derecha (en sombra) con el hastial triangular.
-  polygon(ctx, [bottom, right, up(right, wallH), ridgeB, up(bottom, wallH)], shade(wall, 0.68))
-  // Pared izquierda (iluminada).
-  polygon(ctx, [left, bottom, up(bottom, wallH), up(left, wallH)], shade(wall, 1.02))
-
-  // Postes de madera en las esquinas y vigas.
-  ctx.strokeStyle = 'rgba(70, 48, 30, 0.85)'
-  ctx.lineWidth = 1.2
-  for (const corner of [left, bottom, right]) {
-    ctx.beginPath()
-    ctx.moveTo(...corner)
-    ctx.lineTo(...up(corner, wallH))
-    ctx.stroke()
-  }
-  ctx.lineWidth = 0.8
-  ctx.beginPath()
-  ctx.moveTo(...up(left, wallH * 0.5))
-  ctx.lineTo(...up(bottom, wallH * 0.5))
-  ctx.stroke()
-
-  // Manchas del adobe.
-  for (let k = 0; k < 10; k++) {
-    const t = random()
-    const h = random() * wallH
-    const onLeft = random() < 0.5
-    const p = onLeft ? [lerp(left[0], bottom[0], t), lerp(left[1], bottom[1], t) - h] : [lerp(bottom[0], right[0], t), lerp(bottom[1], right[1], t) - h]
-    ctx.fillStyle = random() < 0.5 ? 'rgba(255, 240, 210, 0.18)' : 'rgba(60, 40, 20, 0.15)'
-    ctx.fillRect(p[0], p[1], 1.5, 1)
-  }
-
-  // Puerta en la pared izquierda y ventana en la derecha.
-  const doorBase = [lerp(left[0], bottom[0], 0.55), lerp(left[1], bottom[1], 0.55)]
-  polygon(ctx, [doorBase, [doorBase[0] + 3.2, doorBase[1] + 1.6], [doorBase[0] + 3.2, doorBase[1] + 1.6 - 6.5], [doorBase[0], doorBase[1] - 6.5]], '#3b2a1c')
-  const win = [lerp(bottom[0], right[0], 0.45), lerp(bottom[1], right[1], 0.45) - wallH * 0.45]
-  polygon(ctx, [win, [win[0] + 2.6, win[1] - 1.3], [win[0] + 2.6, win[1] - 3.8], [win[0], win[1] - 2.5]], '#2b2018')
-
-  // Tejado de paja con alero: faldón trasero, faldón delantero y borde.
-  const eave = 2.2
-  const eL = up([left[0] - eave, left[1] + 0.5], wallH - 1)
-  const eB = up([bottom[0], bottom[1] + eave], wallH - 1)
-  const eR = up([right[0] + eave, right[1] + 0.5], wallH - 1)
-  const eT = up([top[0], top[1] - eave], wallH - 1)
-  const rA = [ridgeA[0] - eave * 0.8, ridgeA[1] - 0.4]
-  const rB = [ridgeB[0] + eave * 0.8, ridgeB[1] + 0.4]
-  polygon(ctx, [rA, rB, eR, eT], shade(roof, 0.62))
-  const front = ctx.createLinearGradient(eL[0], eL[1], ridgeA[0], ridgeA[1])
-  front.addColorStop(0, shade(roof, 0.82))
-  front.addColorStop(1, shade(roof, 1.15))
-  polygon(ctx, [eL, eB, rB, rA], front)
-
-  // Trazos de paja en el faldón delantero, siguiendo la pendiente.
-  for (let k = 0; k < 26; k++) {
-    const t = random()
-    const s0 = [lerp(eL[0], eB[0], t), lerp(eL[1], eB[1], t)]
-    const s1 = [lerp(rA[0], rB[0], t), lerp(rA[1], rB[1], t)]
-    const a0 = random() * 0.7
-    const len = 0.15 + random() * 0.25
-    ctx.strokeStyle = random() < 0.55 ? 'rgba(90, 62, 30, 0.35)' : 'rgba(250, 230, 170, 0.35)'
-    ctx.lineWidth = 0.7
-    ctx.beginPath()
-    ctx.moveTo(lerp(s0[0], s1[0], a0), lerp(s0[1], s1[1], a0))
-    ctx.lineTo(lerp(s0[0], s1[0], a0 + len), lerp(s0[1], s1[1], a0 + len))
-    ctx.stroke()
-  }
-  // Borde del alero y cumbrera.
-  ctx.strokeStyle = shade(roof, 0.5)
-  ctx.lineWidth = 1
-  ctx.beginPath()
-  ctx.moveTo(...eL)
-  ctx.lineTo(...eB)
-  ctx.lineTo(...eR)
-  ctx.stroke()
-  ctx.strokeStyle = shade(roof, 1.25)
-  ctx.lineWidth = 1.4
-  ctx.beginPath()
-  ctx.moveTo(...rA)
-  ctx.lineTo(...rB)
-  ctx.stroke()
-}
-
-// Pozo y altar: cada uno en su canvas (como las casas) para ordenarlos con los habitantes.
-export const PROP_CANVAS = 40
-export const PROP_ANCHOR_Y = 32
-
-export function drawWellCanvas() {
-  const canvas = document.createElement('canvas')
-  canvas.width = PROP_CANVAS * 2
-  canvas.height = PROP_CANVAS * 2
-  const ctx = canvas.getContext('2d')
-  ctx.scale(2, 2)
-  const x = PROP_CANVAS / 2
-  const y = PROP_ANCHOR_Y
-  const r = 7
-  ctx.fillStyle = 'rgba(10, 15, 5, 0.3)'
-  ctx.beginPath()
-  ctx.ellipse(x + 3, y + 1, r * 1.4, r * 0.6, 0, 0, Math.PI * 2)
-  ctx.fill()
-  // Brocal de piedra (cilindro).
-  const stone = ctx.createLinearGradient(x - r, 0, x + r, 0)
-  stone.addColorStop(0, '#b8ae9c')
-  stone.addColorStop(1, '#6a6255')
-  ctx.fillStyle = stone
-  ctx.beginPath()
-  ctx.ellipse(x, y, r, r * 0.5, 0, 0, Math.PI)
-  ctx.lineTo(x - r, y - 5)
-  ctx.ellipse(x, y - 5, r, r * 0.5, 0, Math.PI, 0, true)
-  ctx.closePath()
-  ctx.fill()
-  ctx.strokeStyle = 'rgba(60, 50, 40, 0.5)'
-  ctx.lineWidth = 0.6
-  for (let k = 1; k < 3; k++) {
-    ctx.beginPath()
-    ctx.ellipse(x, y - 5 + k * 1.8, r, r * 0.5, 0, 0, Math.PI)
-    ctx.stroke()
-  }
-  // Agua oscura dentro.
-  ctx.fillStyle = '#9a917f'
-  ctx.beginPath()
-  ctx.ellipse(x, y - 5, r, r * 0.5, 0, 0, Math.PI * 2)
-  ctx.fill()
-  ctx.fillStyle = '#2c4250'
-  ctx.beginPath()
-  ctx.ellipse(x, y - 5, r * 0.75, r * 0.36, 0, 0, Math.PI * 2)
-  ctx.fill()
-  // Postes y tejadillo.
-  ctx.strokeStyle = '#5a412c'
-  ctx.lineWidth = 1.4
-  ctx.beginPath()
-  ctx.moveTo(x - r + 1, y - 4)
-  ctx.lineTo(x - r + 1, y - 18)
-  ctx.moveTo(x + r - 1, y - 4)
-  ctx.lineTo(x + r - 1, y - 18)
-  ctx.moveTo(x - r + 1, y - 15)
-  ctx.lineTo(x + r - 1, y - 15)
-  ctx.stroke()
-  const roof = ctx.createLinearGradient(x - r, y - 24, x + r, y - 16)
-  roof.addColorStop(0, '#e0c88d')
-  roof.addColorStop(1, '#8a6a3e')
-  ctx.fillStyle = roof
-  ctx.beginPath()
-  ctx.moveTo(x, y - 25)
-  ctx.lineTo(x + r + 3, y - 17)
-  ctx.lineTo(x - r - 3, y - 17)
-  ctx.closePath()
-  ctx.fill()
-  // Cubo colgando.
-  ctx.strokeStyle = 'rgba(60, 45, 30, 0.8)'
-  ctx.lineWidth = 0.5
-  ctx.beginPath()
-  ctx.moveTo(x, y - 15)
-  ctx.lineTo(x, y - 10)
-  ctx.stroke()
-  ctx.fillStyle = '#6e5034'
-  ctx.fillRect(x - 1.5, y - 10, 3, 2.5)
-  return canvas
-}
-
-export function drawShrineCanvas() {
-  const canvas = document.createElement('canvas')
-  canvas.width = PROP_CANVAS * 2
-  canvas.height = PROP_CANVAS * 2
-  const ctx = canvas.getContext('2d')
-  ctx.scale(2, 2)
-  const x = PROP_CANVAS / 2
-  const y = PROP_ANCHOR_Y
-  ctx.fillStyle = 'rgba(10, 15, 5, 0.3)'
-  ctx.beginPath()
-  ctx.ellipse(x + 3, y + 1, 11, 4, 0, 0, Math.PI * 2)
-  ctx.fill()
-  // Base de piedras planas.
-  const base = ctx.createLinearGradient(x - 9, 0, x + 9, 0)
-  base.addColorStop(0, '#bdb4a2')
-  base.addColorStop(1, '#6d6558')
-  ctx.fillStyle = base
-  ctx.beginPath()
-  ctx.ellipse(x, y, 9, 3.5, 0, 0, Math.PI)
-  ctx.lineTo(x - 9, y - 3)
-  ctx.ellipse(x, y - 3, 9, 3.5, 0, Math.PI, 0, true)
-  ctx.closePath()
-  ctx.fill()
-  ctx.fillStyle = '#c9c0ad'
-  ctx.beginPath()
-  ctx.ellipse(x, y - 3, 9, 3.5, 0, 0, Math.PI * 2)
-  ctx.fill()
-  // Piedra alta con un símbolo grabado y una luz suave (el vínculo con el dios).
-  const stone = ctx.createLinearGradient(x - 4, 0, x + 4, 0)
-  stone.addColorStop(0, '#d0c8b6')
-  stone.addColorStop(1, '#7a7264')
-  ctx.fillStyle = stone
-  ctx.beginPath()
-  ctx.moveTo(x - 4, y - 3)
-  ctx.lineTo(x - 3.5, y - 18)
-  ctx.quadraticCurveTo(x, y - 23, x + 3.5, y - 18)
-  ctx.lineTo(x + 4, y - 3)
-  ctx.closePath()
-  ctx.fill()
-  const glow = ctx.createRadialGradient(x, y - 13, 0, x, y - 13, 9)
-  glow.addColorStop(0, 'rgba(255, 225, 150, 0.55)')
-  glow.addColorStop(1, 'rgba(255, 225, 150, 0)')
-  ctx.fillStyle = glow
-  ctx.beginPath()
-  ctx.arc(x, y - 13, 9, 0, Math.PI * 2)
-  ctx.fill()
-  ctx.strokeStyle = 'rgba(120, 85, 40, 0.9)'
-  ctx.lineWidth = 0.8
-  ctx.beginPath()
-  ctx.arc(x, y - 13, 2, 0, Math.PI * 2)
-  ctx.moveTo(x, y - 17)
-  ctx.lineTo(x, y - 9)
-  ctx.stroke()
-  // Ofrendas: dos velas y unas flores.
-  ctx.fillStyle = '#efe6d2'
-  ctx.fillRect(x - 7, y - 6, 1.4, 3)
-  ctx.fillRect(x + 6, y - 6, 1.4, 3)
-  ctx.fillStyle = '#ffc46b'
-  ctx.fillRect(x - 6.8, y - 7.2, 1, 1.2)
-  ctx.fillRect(x + 6.2, y - 7.2, 1, 1.2)
-  ctx.fillStyle = '#c98a9a'
-  ctx.fillRect(x - 2, y - 2.5, 1.3, 1.3)
-  ctx.fillStyle = '#d9b84f'
-  ctx.fillRect(x + 1, y - 2, 1.3, 1.3)
-  return canvas
-}
-
+// Hoguera: el resplandor va pintado (como la luz del suelo) y la hoguera, en pixel art.
+const campfireArt = typeof document !== 'undefined' ? drawPixelCampfire() : null
 function drawCampfire(ctx, center) {
   const { x, y } = tileToScreen(center.i, center.j)
   const glow = ctx.createRadialGradient(x, y, 2, x, y, 40)
@@ -887,17 +707,9 @@ function drawCampfire(ctx, center) {
   ctx.beginPath()
   ctx.ellipse(x, y, 40, 22, 0, 0, Math.PI * 2)
   ctx.fill()
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2
-    ctx.fillStyle = i % 2 ? '#7d776e' : '#9a9387'
-    ctx.beginPath()
-    ctx.ellipse(x + Math.cos(a) * 7, y + Math.sin(a) * 3.5, 2.5, 1.8, 0, 0, Math.PI * 2)
-    ctx.fill()
-  }
-  ctx.fillStyle = '#ffb347'
-  ctx.beginPath()
-  ctx.moveTo(x - 3, y)
-  ctx.quadraticCurveTo(x, y - 12, x + 3, y)
-  ctx.closePath()
-  ctx.fill()
+  // El dibujo mide 24 x 22 píxeles, uno por píxel del mapa.
+  ctx.save()
+  ctx.imageSmoothingEnabled = false
+  ctx.drawImage(campfireArt, Math.round(x - 9), Math.round(y - 17), 24, 22)
+  ctx.restore()
 }

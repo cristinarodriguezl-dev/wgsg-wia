@@ -16,10 +16,11 @@ export async function saveGame(slot, data) {
   await db.put(STORE_NAME, { data, savedAt: Date.now() }, slot)
 }
 
+// Devuelve la partida y cuándo se guardó (para saber cuánto tiempo has estado fuera).
 export async function loadGame(slot) {
   const db = await dbPromise
   const save = await db.get(STORE_NAME, slot)
-  return save ? save.data : null
+  return save ? { data: save.data, savedAt: save.savedAt } : null
 }
 
 export async function hasSavedGame(slot) {

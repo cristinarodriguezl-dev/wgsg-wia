@@ -1,10 +1,9 @@
 // Animales predefinidos del ecosistema (no inteligentes).
-// Cada uno tiene su propia imagen (image); parts y colors quedan por si falta la imagen.
+// Se dibujan en pixel art por su id (public/creatures/animals/ y public/creatures/mini/).
 
 export const PREDEFINED_ANIMALS = [
   {
     id: 'moss-deer',
-    image: '/creatures/animals/moss-deer.png',
     name: 'Ciervo de musgo',
     role: 'Presa',
     // Color de los puntitos de su zona en el mapa.
@@ -16,7 +15,6 @@ export const PREDEFINED_ANIMALS = [
   },
   {
     id: 'stalker',
-    image: '/creatures/animals/stalker.png',
     name: 'Acechador',
     role: 'Depredador',
     zoneColor: '#e0553d',
@@ -27,7 +25,6 @@ export const PREDEFINED_ANIMALS = [
   },
   {
     id: 'lantern',
-    image: '/creatures/animals/lantern.png',
     name: 'Farolillo',
     role: 'Animal de compañía',
     zoneColor: '#6fd6e8',

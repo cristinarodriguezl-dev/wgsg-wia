@@ -1,37 +1,23 @@
-import { useEffect, useState } from 'react'
 import {
   BODY_OPTIONS,
   CREATURE_COLORS,
+  EYE_COLORS,
   TRAITS,
   TRAIT_BUDGET,
   TRAIT_MAX,
   TRAIT_MIN,
 } from '../data/creatureParts.js'
-import { availableVariants, findBody } from '../render/creatureImage.js'
 import CreaturePreview from './CreaturePreview.jsx'
 import WindowLayout from './WindowLayout.jsx'
 
 export default function CreatureEditor({ creature, onChange, onBack, onNext }) {
-  // Variantes cuya imagen existe; las demás no se enseñan.
-  const [available, setAvailable] = useState(new Set())
-  useEffect(() => {
-    availableVariants().then(setAvailable)
-  }, [])
-
   const usedPoints = Object.values(creature.traits).reduce((sum, value) => sum + value, 0)
   const freePoints = TRAIT_BUDGET - usedPoints
   const canFinish = creature.name.trim().length > 0
-  const body = findBody(creature.parts.body)
-  const variants = body.variants.filter((v) => available.has(body.id + '-' + v.id))
 
+  // Por ahora cada cuerpo es de una pieza: solo se elige el cuerpo y sus colores.
   function setBody(id) {
-    // Si el cuerpo nuevo tiene la misma variante (p. ej. "con cuernos"), se mantiene.
-    const keep = findBody(id).variants.some((v) => v.id === creature.parts.variant)
-    onChange({ ...creature, parts: { body: id, variant: keep ? creature.parts.variant : 'none' } })
-  }
-
-  function setVariant(id) {
-    onChange({ ...creature, parts: { ...creature.parts, variant: id } })
+    onChange({ ...creature, parts: { body: id } })
   }
 
   function setColor(which, hex) {
@@ -45,18 +31,19 @@ export default function CreatureEditor({ creature, onChange, onBack, onNext }) {
     onChange({ ...creature, traits: { ...creature.traits, [key]: next } })
   }
 
-  function renderSwatches(which, label) {
+  function renderSwatches(which, label, colors) {
     return (
       <div className="field">
         <span className="field-label">{label}</span>
         <div className="swatches">
-          {CREATURE_COLORS.map((color) => (
+          {colors.map((color) => (
             <button
               key={color.id}
               title={color.label}
               aria-label={color.label}
-              className={`swatch ${color.hex ? '' : 'swatch-original'} ${creature.colors[which] === color.hex ? 'selected' : ''}`}
-              style={color.hex ? { background: color.hex } : undefined}
+              aria-pressed={creature.colors[which] === color.hex}
+              className={`swatch ${creature.colors[which] === color.hex ? 'selected' : ''}`}
+              style={{ background: color.hex }}
               onClick={() => setColor(which, color.hex)}
             />
           ))}
@@ -78,32 +65,15 @@ export default function CreatureEditor({ creature, onChange, onBack, onNext }) {
                 <button
                   key={body.id}
                   className={creature.parts.body === body.id ? 'body-option selected' : 'body-option'}
+                  aria-pressed={creature.parts.body === body.id}
                   onClick={() => setBody(body.id)}
                 >
-                  <img src={body.src} alt="" />
+                  <CreaturePreview creature={{ ...creature, parts: { body: body.id } }} size={64} />
                   <span>{body.label}</span>
                 </button>
               ))}
             </div>
           </div>
-
-          {variants.length > 0 && (
-            <div className="field">
-              <span className="field-label">Variante</span>
-              <div className="body-grid">
-                {[{ id: 'none', label: 'Básico', src: body.src }, ...variants].map((variant) => (
-                  <button
-                    key={variant.id}
-                    className={(creature.parts.variant ?? 'none') === variant.id ? 'body-option selected' : 'body-option'}
-                    onClick={() => setVariant(variant.id)}
-                  >
-                    <img src={variant.src} alt="" />
-                    <span>{variant.label}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
 
           <div className="margin-spacer" />
           <button onClick={onBack}>Atrás</button>
@@ -122,7 +92,8 @@ export default function CreatureEditor({ creature, onChange, onBack, onNext }) {
             />
           </label>
 
-          {renderSwatches('main', 'Color')}
+          {renderSwatches('main', 'Color', CREATURE_COLORS)}
+          {renderSwatches('eyes', 'Color de los ojos', EYE_COLORS)}
 
           <div className="field">
             <span className="field-label">
@@ -150,7 +121,7 @@ export default function CreatureEditor({ creature, onChange, onBack, onNext }) {
         </>
       }
     >
-      <CreaturePreview creature={creature} size={420} />
+      <CreaturePreview creature={creature} size={220} />
     </WindowLayout>
   )
 }

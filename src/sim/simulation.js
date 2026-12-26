@@ -1,8 +1,10 @@
 // Reglas de la simulación. Son funciones puras sobre el estado (sin pantalla ni mensajes),
 // así se pueden probar sueltas. El Worker solo las llama a su ritmo.
 import { computeSeaLevel, getLandPoints, terrainAt } from './geography.js'
+import { emptyGod, godDay, inheritFaith, isBlocking, modifiersOf } from './god.js'
 
-export const TICKS_PER_DAY = 25 // 5 segundos a 5 ticks por segundo
+export const TICKS_PER_SECOND = 5
+export const TICKS_PER_DAY = 100 // 20 segundos por día: el segundo asentamiento tarda unos 20–30 minutos
 const START_POPULATION = 10
 const EVENT_LOG_SIZE = 30
 export const HUNT_RANGE = 0.3 // distancia (en radios del planeta) a la que se puede cazar
@@ -23,13 +25,13 @@ export function stageOf(population) {
 
 // ---------- Azar con semilla (la misma partida da siempre lo mismo) ----------
 
-function random(state) {
+export function random(state) {
   state.rng = (Math.imul(state.rng, 1664525) + 1013904223) >>> 0
   return state.rng / 4294967296
 }
 
 // Redondea al azar: 2,3 da 2 el 70% de las veces y 3 el 30%.
-function randomRound(state, value) {
+export function randomRound(state, value) {
   const base = Math.floor(value)
   return base + (random(state) < value - base ? 1 : 0)
 }
@@ -37,13 +39,17 @@ function randomRound(state, value) {
 const SYLLABLES = ['ka', 'lu', 'mi', 'to', 'ra', 'ne', 'so', 'vi', 'ar', 'el', 'ma', 'ni', 'ko', 'ta', 'ri', 'yo']
 
 function settlementName(state) {
-  const count = 2 + Math.floor(random(state) * 2)
-  let name = ''
-  for (let i = 0; i < count; i++) name += SYLLABLES[Math.floor(random(state) * SYLLABLES.length)]
-  return name[0].toUpperCase() + name.slice(1)
+  // Sin repetir nombre con otro asentamiento vivo.
+  for (let tries = 0; ; tries++) {
+    const count = 2 + Math.floor(random(state) * 2) + (tries > 20 ? 1 : 0)
+    let name = ''
+    for (let i = 0; i < count; i++) name += SYLLABLES[Math.floor(random(state) * SYLLABLES.length)]
+    name = name[0].toUpperCase() + name.slice(1)
+    if (!state.settlements.some((s) => s.name === name)) return name
+  }
 }
 
-function addEvent(state, text) {
+export function addEvent(state, text) {
   state.events.unshift({ day: state.day, text })
   state.events.length = Math.min(state.events.length, EVENT_LOG_SIZE)
 }
@@ -54,7 +60,7 @@ export function createInitialState(world) {
   const { planet, species, animals } = world
   const points = getLandPoints(planet, animals.length + 1)
   const state = {
-    version: 2,
+    version: 3,
     planet,
     species,
     animals,
@@ -71,23 +77,33 @@ export function createInitialState(world) {
     })),
     events: [],
     population: START_POPULATION,
+    god: emptyGod(),
   }
   foundSettlement(state, points[0].x, points[0].y, START_POPULATION)
   addEvent(state, `${species.name || 'Tu especie'} llega a su nuevo hogar.`)
   return state
 }
 
-// Las partidas guardadas antes del paso 3 no tienen asentamientos: se completan.
+// Las partidas guardadas antes se completan con lo que les falte.
 export function upgradeState(saved) {
-  if (saved.version === 2) return saved
-  const state = createInitialState(saved)
-  state.tick = saved.tick ?? 0
-  return state
+  if (saved.version === 3) return saved
+  if (saved.version !== 2) {
+    // Antes del paso 3 no había asentamientos.
+    const state = createInitialState(saved)
+    state.tick = saved.tick ?? 0
+    return state
+  }
+  // Paso 4: relación con el dios.
+  saved.god = emptyGod()
+  saved.settlements = saved.settlements.map((s) => ({ ...inheritFaith(null), ...s }))
+  saved.version = 3
+  return saved
 }
 
-function foundSettlement(state, x, y, population) {
-  const terrain = terrainAt(state.planet, x, y, seaLevelOf(state.planet))
+export function foundSettlement(state, x, y, population, parent = null) {
+  const terrain = terrainOf(state, x, y)
   const settlement = {
+    ...inheritFaith(parent),
     id: state.nextId++,
     name: settlementName(state),
     x,
@@ -105,6 +121,8 @@ function foundSettlement(state, x, y, population) {
 // ---------- Un tick ----------
 
 export function step(state) {
+  // Si tu pueblo te está hablando, el tiempo espera a que contestes.
+  if (isBlocking(state)) return state
   state.tick += 1
   if (state.tick % TICKS_PER_DAY === 0) {
     state.day += 1
@@ -113,7 +131,7 @@ export function step(state) {
   return state
 }
 
-const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
+export const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
 
 function zonesWithRole(state, role) {
   return state.zones.filter((zone) => state.animals.find((a) => a.id === zone.animalId)?.role === role)
@@ -125,14 +143,15 @@ function simulateDay(state) {
   const predators = zonesWithRole(state, 'Depredador')
 
   for (const s of [...state.settlements]) {
+    const mods = modifiersOf(s)
     // Recolectar: depende de lo fértil que sea el sitio y de la inteligencia.
     // La tierra de alrededor no da para infinitos: hay un máximo por asentamiento.
     const landLimit = (25 + s.fertility * 70) * (0.85 + intelligence * 0.07)
-    let food = Math.min(landLimit, s.population * (0.9 + s.fertility * 0.9) * (0.85 + intelligence * 0.07))
+    let food = Math.min(landLimit, s.population * (0.9 + s.fertility * 0.9) * (0.85 + intelligence * 0.07)) * mods.gather
 
     // Cazar en la zona de presas más cercana, si está a tiro. La fuerza ayuda.
     const target = prey.filter((z) => distance(z, s) < HUNT_RANGE && z.population > 10).sort((a, b) => distance(a, s) - distance(b, s))[0]
-    if (target) {
+    if (target && mods.hunt) {
       const hunters = s.population * 0.25
       const caught = Math.min(target.population * 0.02, randomRound(state, hunters * 0.04 * (0.6 + strength * 0.2)))
       target.population -= caught
@@ -141,7 +160,7 @@ function simulateDay(state) {
 
     // Comer: una ración por cabeza y día. Lo que sobra se guarda (con un límite).
     s.food += food - s.population
-    s.food = Math.min(s.food, s.population * 12)
+    s.food = Math.min(s.food, s.population * 12 * mods.storeCap)
 
     if (s.food < 0) {
       // Hambre: muere parte de los que no han comido.
@@ -151,7 +170,7 @@ function simulateDay(state) {
       if (deaths > 0) addEvent(state, `Hambre en ${s.name}: mueren ${deaths}.`)
     } else if (s.food > s.population * 2) {
       // Si hay comida de sobra, nacen crías. La sociabilidad ayuda a criar.
-      const births = randomRound(state, s.population * 0.035 * (0.7 + sociability * 0.1))
+      const births = randomRound(state, s.population * 0.035 * (0.7 + sociability * 0.1) * mods.births)
       s.population += births
       if (births > 0 && s.population === births + 1) addEvent(state, `Nacen las primeras crías en ${s.name}.`)
     }
@@ -161,7 +180,7 @@ function simulateDay(state) {
 
     // Depredadores cerca: a veces atacan. La fuerza los mantiene a raya.
     const danger = predators.find((z) => distance(z, s) < DANGER_RANGE && z.population > 0)
-    if (danger && random(state) < 0.05 * (1.4 - strength * 0.2)) {
+    if (danger && !mods.safe && random(state) < 0.05 * (1.4 - strength * 0.2)) {
       const lost = Math.min(s.population, 1 + Math.floor(random(state) * 2))
       s.population -= lost
       const animal = state.animals.find((a) => a.id === danger.animalId)
@@ -180,13 +199,13 @@ function simulateDay(state) {
 
     // Si se quedan demasiados para lo que da la tierra, un grupo se marcha a fundar otro.
     const capacity = landLimit * 0.9
-    if (s.population > capacity && s.stage !== 'camp' && random(state) < 0.25) {
+    if (s.population > capacity && s.stage !== 'camp' && mods.split && random(state) < 0.25) {
       const spot = findNewSpot(state, s)
       if (spot) {
         const leaving = Math.round(s.population * 0.3)
         s.population -= leaving
         s.food -= Math.min(s.food, leaving * 3)
-        const child = foundSettlement(state, spot.x, spot.y, leaving)
+        const child = foundSettlement(state, spot.x, spot.y, leaving, s)
         addEvent(state, `Un grupo de ${leaving} deja ${s.name} y funda ${child.name}.`)
       }
     }
@@ -206,11 +225,17 @@ function simulateDay(state) {
     zone.population = Math.max(0, zone.population)
   }
 
+  godDay(state)
+
   state.population = state.settlements.reduce((sum, s) => sum + s.population, 0)
   if (state.population === 0 && !state.extinct) {
     state.extinct = true
     addEvent(state, `${state.species.name || 'Tu especie'} se ha extinguido.`)
   }
+}
+
+export function terrainOf(state, x, y) {
+  return terrainAt(state.planet, x, y, seaLevelOf(state.planet))
 }
 
 const seaLevels = new Map()
@@ -221,7 +246,7 @@ function seaLevelOf(planet) {
 }
 
 // Busca tierra firme cerca, a cierta distancia de los demás asentamientos.
-function findNewSpot(state, from) {
+export function findNewSpot(state, from) {
   const seaLevel = seaLevelOf(state.planet)
   let best = null
   for (let i = 0; i < 24; i++) {
