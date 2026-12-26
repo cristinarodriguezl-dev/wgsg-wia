@@ -1,21 +1,24 @@
-import { useEffect, useRef } from 'react'
-import { createSettlementRenderer } from '../render/settlementRenderer.js'
+import { useEffect, useRef, useState } from 'react'
 import { HUNT_RANGE, DANGER_RANGE } from '../sim/simulation.js'
 import ZoomButtons from './ZoomButtons.jsx'
 
 // Vista de cerca de un asentamiento. Se crea al entrar y se actualiza en cada tick.
 // onTap avisa de lo que se ha pulsado dentro (una casa, un habitante...) para enseñar su bocadillo.
-export default function SettlementView({ world, simState, settlementId, onTap, reducedMotion }) {
+// paused: hay un bocadillo abierto, así que la cámara deja de girar para que no se separe de lo pulsado.
+export default function SettlementView({ world, simState, settlementId, onTap, reducedMotion, autoRotate, paused, onAutoRotate }) {
   const containerRef = useRef(null)
   const rendererRef = useRef(null)
   const settlement = simState?.settlements.find((s) => s.id === settlementId)
   const settlementRef = useRef(settlement)
   const tapRef = useRef(onTap)
+  const [failed, setFailed] = useState(false)
+  const turning = autoRotate && !paused && !reducedMotion
 
   useEffect(() => {
     settlementRef.current = settlement
     tapRef.current = onTap
     rendererRef.current?.setReducedMotion(Boolean(reducedMotion))
+    rendererRef.current?.setAutoRotate(turning)
     if (settlement) rendererRef.current?.update(settlement)
   })
 
@@ -32,20 +35,24 @@ export default function SettlementView({ world, simState, settlementId, onTap, r
       .map(({ animal }) => ({ animal, role: animal.role }))
 
     let cancelled = false
-    createSettlementRenderer(containerRef.current, {
-      settlement: current,
-      species: world.species,
-      planet: world.planet,
-      nearbyAnimals,
-      onTap: (thing) => tapRef.current?.(thing),
-      reducedMotion,
-    }).then((created) => {
-      if (cancelled) {
-        created.destroy()
-      } else {
-        rendererRef.current = created
-      }
-    })
+    // La parte 3D se descarga la primera vez que se entra en un asentamiento, no al abrir el juego.
+    import('../render/settlementRenderer.js')
+      .then(({ createSettlementRenderer }) => {
+        if (cancelled) return
+        rendererRef.current = createSettlementRenderer(containerRef.current, {
+          settlement: settlementRef.current ?? current,
+          species: world.species,
+          planet: world.planet,
+          nearbyAnimals,
+          onTap: (thing) => tapRef.current?.(thing),
+          reducedMotion,
+          autoRotate: turning,
+        })
+      })
+      .catch((error) => {
+        console.error('No se ha podido dibujar la aldea', error)
+        if (!cancelled) setFailed(true)
+      })
     return () => {
       cancelled = true
       rendererRef.current?.destroy()
@@ -58,6 +65,17 @@ export default function SettlementView({ world, simState, settlementId, onTap, r
   return (
     <>
       <div className="world-view" ref={containerRef} />
+      {failed && <p className="view-error">No se ha podido dibujar la aldea en 3D en este navegador.</p>}
+      <button
+        className="turn-toggle"
+        aria-label="Giro automático"
+        aria-pressed={autoRotate && !reducedMotion}
+        disabled={reducedMotion}
+        title={autoRotate && !reducedMotion ? 'Quitar el giro automático' : 'Giro automático'}
+        onClick={() => onAutoRotate(!autoRotate)}
+      >
+        ⟳
+      </button>
       <ZoomButtons onZoom={(factor) => rendererRef.current?.zoomBy(factor)} />
     </>
   )

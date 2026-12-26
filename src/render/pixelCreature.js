@@ -208,6 +208,20 @@ function tinted(size, id, main, eyes) {
 
 const bodyOf = (creature) => (creature.parts?.body in EYES ? creature.parts.body : 'biped')
 
+// Dibujo de la criatura a su tamaño real, ya teñido, y dónde tiene los ojos (vacío en los animales).
+// Lo usa la aldea para hacer sus versiones pequeñas.
+export function creatureArt(creature) {
+  const animal = images.animal[creature.id]
+  if (animal) return { image: animal, eyes: [], kind: creature.id }
+  const body = bodyOf(creature)
+  if (!images.big[body]) return null
+  return {
+    image: tinted('big', body, creature.colors?.main ?? DEFAULT_COLOR, creature.colors?.eyes ?? DEFAULT_EYE_COLOR),
+    eyes: EYES[body],
+    kind: body,
+  }
+}
+
 // Dibuja la criatura grande en un canvas cuadrado (110 x 110 píxeles de dibujo, ampliado 4 veces),
 // centrada y apoyada abajo. creature.parts.body elige el cuerpo; creature.colors.main y
 // creature.colors.eyes, los colores. Los animales (con creature.role) usan su dibujo sin teñir.
