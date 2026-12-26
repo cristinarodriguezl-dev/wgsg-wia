@@ -4,7 +4,7 @@ import GameTitle from './GameTitle.jsx'
 const describe = (save) => `${save.data.species?.name || 'Sin nombre'}, día ${save.data.day ?? 1}`
 
 // save: partida de la cuenta. oldSave: la que quedó en el navegador antes de que hubiera cuentas.
-export default function MainMenu({ email, save, oldSave, loadState, error, onRetry, onNewGame, onContinue, onMoveOldSave, onKeepAccountSave, onLogOut }) {
+export default function MainMenu({ email, admin, save, oldSave, loadState, error, onRetry, onNewGame, onContinue, onMoveOldSave, onKeepAccountSave, onLogOut }) {
   const [confirming, setConfirming] = useState(false)
   const [moving, setMoving] = useState(false)
 
@@ -79,6 +79,7 @@ export default function MainMenu({ email, save, oldSave, loadState, error, onRet
         )}
         <div className="account-row">
           <p className="hint">{email}</p>
+          {admin && <p className="hint">Cuenta de administración</p>}
           <button className="text-button" onClick={onLogOut}>
             Cerrar sesión
           </button>
