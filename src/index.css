@@ -775,6 +775,60 @@ button.compact {
   line-height: 1.4;
 }
 
+/* Conversación con el chamán: cabe siempre en la ventana; lo que se desplaza son los mensajes. */
+.shaman-chat {
+  max-height: 400px;
+  margin-bottom: 40px;
+}
+
+.chat-note {
+  font-size: 0.75rem;
+  color: #5a4d3f;
+}
+
+.chat-messages {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  gap: 8px;
+  min-height: 72px;
+  margin: 0;
+  padding: 0 4px 0 0;
+  overflow-y: auto;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.chat-messages li {
+  flex: none;
+  max-width: 88%;
+}
+
+.chat-messages .chat-god {
+  align-self: flex-end;
+  padding: 5px 10px;
+  border-radius: 10px;
+  background: #d8c7a2;
+}
+
+.chat-messages .chat-game {
+  max-width: none;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid #8a6a2c;
+  background: #fff8e8;
+}
+
+.chat-form {
+  display: flex;
+  gap: 6px;
+}
+
+.chat-form input {
+  flex: 1;
+  min-width: 0;
+}
+
 /* Pico del bocadillo apuntando a quien habla. */
 .speech-bubble::before {
   content: '';

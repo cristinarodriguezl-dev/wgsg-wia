@@ -2,6 +2,7 @@
 // así se pueden probar sueltas. El Worker solo las llama a su ritmo.
 import { computeSeaLevel, getLandPoints, terrainAt } from './geography.js'
 import { emptyGod, godDay, inheritFaith, isBlocking, modifiersOf } from './god.js'
+import { shamanDay } from './shaman.js'
 
 export const TICKS_PER_SECOND = 5
 export const TICKS_PER_DAY = 100 // 20 segundos por día: el segundo asentamiento tarda unos 40 minutos
@@ -244,6 +245,7 @@ function simulateDay(state, away = false) {
   }
 
   godDay(state, away)
+  shamanDay(state)
 
   state.population = state.settlements.reduce((sum, s) => sum + s.population, 0)
   if (state.population === 0 && !state.extinct) {

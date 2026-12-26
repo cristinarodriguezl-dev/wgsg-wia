@@ -7,6 +7,8 @@ import CheatPanel from './CheatPanel.jsx'
 import { usePhone } from './usePhone.js'
 import { STAGES } from '../sim/simulation.js'
 import { actionsFor, pendingView, speciesBond } from '../sim/god.js'
+import { shamanTitle } from '../sim/shaman.js'
+import ShamanChat from './ShamanChat.jsx'
 
 const stageName = (id) => STAGES.find((s) => s.id === id)?.name ?? ''
 
@@ -109,7 +111,9 @@ function Bubble({ x, y, children, onClose, wide = false, fading = false }) {
   )
 }
 
-export default function GameScreen({ world, simState, status, onSave, onMenu, onAction, onCheat, saveFailed, welcome, onCloseWelcome, speed, onSpeed, settings, onSettings }) {
+export default function GameScreen({ world, simState, status, onSave, onMenu, onAction, onTalked, onCheat, saveFailed, welcome, onCloseWelcome, speed, onSpeed, settings, onSettings }) {
+  // Conversación con el chamán: con quién y a qué velocidad iba el tiempo, para volver a ponerla al terminar.
+  const [talk, setTalk] = useState(null)
   const [selectedId, setSelectedId] = useState(null)
   // Cuando pides a un asentamiento que se mude, eliges el destino en el planeta.
   const [movingId, setMovingId] = useState(null)
@@ -170,6 +174,30 @@ export default function GameScreen({ world, simState, status, onSave, onMenu, on
   function pickDestination(x, y) {
     onAction({ type: 'command', command: 'move', settlementId: moving.id, x, y })
     setMovingId(null)
+  }
+
+  function startTalk() {
+    setTapped(null)
+    setTab(null)
+    setTalk({ shamanId: simState.shaman.id, speed })
+    onSpeed(0)
+  }
+
+  function endTalk(words) {
+    if (words) onTalked(talk.shamanId, words)
+    onSpeed(talk.speed)
+    setTalk(null)
+  }
+
+  // Botón para hablar con el chamán, en el planeta y en su asentamiento.
+  function shamanButton() {
+    const shaman = simState?.shaman
+    if (!shaman || (viewing && shaman.settlementId !== viewing)) return null
+    return (
+      <button onClick={startTalk} disabled={Boolean(asking || talk)}>
+        Hablar con {shaman.name}, {shamanTitle(shaman)}
+      </button>
+    )
   }
 
   // Texto del bocadillo según lo que se haya pulsado.
@@ -282,6 +310,8 @@ export default function GameScreen({ world, simState, status, onSave, onMenu, on
           <p className="hint">Aquí no te conocen. Pulsa a un habitante para revelarte, o muéstrales un milagro.</p>
         )}
 
+        {shamanButton()}
+
         <h3>Milagros</h3>
         <div className="action-grid three">
           {actions.miracles.map((m) => (
@@ -314,6 +344,8 @@ export default function GameScreen({ world, simState, status, onSave, onMenu, on
         ) : (
           <p className="hint">Nadie te conoce todavía. Entra en un asentamiento para revelarte.</p>
         )}
+
+        {shamanButton()}
 
         <h3>Asentamientos</h3>
         <ul className="settlement-list">
@@ -554,7 +586,7 @@ export default function GameScreen({ world, simState, status, onSave, onMenu, on
             reducedMotion={settings.reducedMotion}
             autoRotate={settings.autoRotate}
             onAutoRotate={(autoRotate) => onSettings({ ...settings, autoRotate })}
-            paused={Boolean(tapped || asking)}
+            paused={Boolean(tapped || asking || talk)}
             onTap={(thing) => tap(asking || thing?.kind === 'none' ? null : thing)}
           />
         ) : (
@@ -615,6 +647,7 @@ export default function GameScreen({ world, simState, status, onSave, onMenu, on
             </div>
           </div>
         )}
+        {talk && !welcome && <ShamanChat simState={simState} onClose={endTalk} />}
         {welcome && (
           <div className="welcome-overlay">
             <div className="welcome-card" role="dialog">
