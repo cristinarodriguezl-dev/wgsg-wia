@@ -388,7 +388,7 @@ export function createSettlementRenderer(parentElement, { settlement, species, p
     const sprite = sprites.create(art)
     const shadow = new THREE.Mesh(shadowGeometry, shadowMaterial)
     scene.add(sprite.mesh, shadow)
-    actors.set(walker, { sprite, shadow, height, flying: creature.id === 'lantern' })
+    actors.set(walker, { sprite, shadow, height, facesRight: art.facesRight, flying: creature.id === 'lantern' })
   }
   function removeActor(walker) {
     const actor = actors.get(walker)
@@ -404,16 +404,16 @@ export function createSettlementRenderer(parentElement, { settlement, species, p
   function drawActors() {
     right.setFromMatrixColumn(camera.matrixWorld, 0)
     const zoom = (camera.projectionMatrix.elements[5] * H) / 2
-    for (const [walker, { sprite, shadow, height, flying }] of actors) {
+    for (const [walker, { sprite, shadow, height, facesRight, flying }] of actors) {
       const { mesh } = sprite
       mesh.visible = shadow.visible = walker.visible
       if (!walker.visible) continue
       mesh.position.set(walker.tile.i, flying ? 0.25 : 0, walker.tile.j)
       shadow.position.set(walker.tile.i, 0.02, walker.tile.j)
       const depth = -point.copy(mesh.position).applyMatrix4(camera.matrixWorldInverse).z
-      // Las imágenes miran a la izquierda: se voltean si van hacia la derecha de la pantalla.
+      // Cada dibujo mira hacia un lado: se voltea si anda hacia el otro, tal como se ve en pantalla.
       const side = walker.dir.i * right.x + walker.dir.j * right.z
-      if (Math.abs(side) > 0.05) walker.facing = side > 0 ? -1 : 1
+      if (Math.abs(side) > 0.05) walker.facing = side > 0 === facesRight ? 1 : -1
       // Posturas: andar da saltitos; trabajar, un vaivén rápido; rezar, se inclina despacio; sentado, más bajito.
       const { phase, pose } = walker
       let lift = 0
