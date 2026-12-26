@@ -100,7 +100,9 @@ button.small {
   width: 30px;
 }
 
-input[type='text'] {
+input[type='text'],
+input[type='email'],
+input[type='password'] {
   font: inherit;
   color: var(--text);
   padding: 7px 10px;
@@ -355,8 +357,32 @@ input[type='range'] {
 /* Menú principal */
 .main-menu {
   display: flex;
-  justify-content: center;
-  margin-top: 100px;
+  flex-direction: column;
+  align-items: center;
+  gap: 22px;
+  margin-top: 16px;
+}
+
+/* La aldea de noche, detrás de todo: una imagen sacada del propio juego y oscurecida para que se lea lo de encima. */
+.main-menu::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(rgba(11, 16, 32, 0.82), rgba(11, 16, 32, 0.38) 45%, rgba(11, 16, 32, 0.56)),
+    url('/menu/village.png') center 30% / cover #0b1020;
+  image-rendering: pixelated;
+}
+
+.game-title {
+  line-height: 0;
+}
+
+.game-title canvas {
+  width: 510px;
+  max-width: 92vw;
+  image-rendering: pixelated;
 }
 
 .menu-panel {
@@ -374,9 +400,54 @@ input[type='range'] {
     inset 0 1px 0 rgba(255, 255, 255, 0.07);
 }
 
-.menu-panel .screen-title {
-  font-size: 2rem;
-  margin-bottom: 8px;
+/* Entrar, crear cuenta y recuperar contraseña */
+.auth-panel {
+  width: 340px;
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  text-align: left;
+}
+
+.auth-form input:not([type='checkbox']) {
+  width: 100%;
+}
+
+.check-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  cursor: pointer;
+}
+
+.auth-links,
+.account-row {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.account-row {
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}
+
+.form-error {
+  color: #ffb4a2;
+}
+
+button.text-button,
+button.text-button:hover:not(:disabled) {
+  padding: 4px 6px;
+  border: none;
+  background: none;
+  box-shadow: none;
+  color: var(--text);
+  text-decoration: underline;
 }
 
 /* Asentamientos y crónica */

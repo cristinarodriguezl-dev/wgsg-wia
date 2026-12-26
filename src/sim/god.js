@@ -698,7 +698,7 @@ function explorersReturn(state, s) {
 
 // ---------- Un día ----------
 
-export function godDay(state) {
+export function godDay(state, away = false) {
   const beliefs = state.god.beliefs
   for (const s of state.settlements) {
     for (const key of Object.keys(s.effects)) {
@@ -749,7 +749,17 @@ export function godDay(state) {
     }
   }
 
-  updatePending(state)
+  if (away) holdPending(state)
+  else updatePending(state)
+}
+
+// Sin conexión nadie te pregunta nada nuevo y lo que estaba pendiente espera a que vuelvas, sin caducar.
+function holdPending(state) {
+  const p = state.god.pending
+  if (!p) return
+  const s = state.settlements.find((x) => x.id === p.settlementId)
+  if (!s?.knowsGod) state.god.pending = null
+  else p.askedDay += 1
 }
 
 // ---------- Bienvenida al volver ----------
