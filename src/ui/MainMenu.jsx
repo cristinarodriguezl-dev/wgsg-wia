@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import GameTitle from './GameTitle.jsx'
 
 const describe = (save) => `${save.data.species?.name || 'Sin nombre'}, día ${save.data.day ?? 1}`
 
@@ -68,8 +69,8 @@ export default function MainMenu({ email, save, oldSave, loadState, error, onRet
 
   return (
     <main className="main-menu">
+      <GameTitle />
       <div className="menu-panel">
-        <h1 className="screen-title">{import.meta.env.VITE_GAME_NAME}</h1>
         {content()}
         {error && (
           <p className="form-error" role="alert">

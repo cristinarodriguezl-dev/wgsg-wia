@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import GameTitle from './GameTitle.jsx'
 import { authErrorText, logIn, logInWithGoogle, MIN_PASSWORD_LENGTH, register, sendPasswordReset } from '../account/auth.js'
 
 const TEXTS = {
@@ -49,8 +50,8 @@ export default function AuthScreen() {
 
   return (
     <main className="main-menu">
+      <GameTitle />
       <div className="menu-panel auth-panel">
-        <h1 className="screen-title">{import.meta.env.VITE_GAME_NAME}</h1>
         <h2>{TEXTS[mode].title}</h2>
 
         <form className="auth-form" onSubmit={handleSubmit}>
