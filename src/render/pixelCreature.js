@@ -9,6 +9,8 @@
 // Los ojos se tiñen aparte con el color de ojos: en cada ojo, lo más oscuro queda como
 // pupila y el resto toma el color elegido; el brillo blanco no se toca.
 
+import { flatten, shrink } from './simplify.js'
+
 export const DEFAULT_EYE_COLOR = '#4b3d7a'
 const DEFAULT_COLOR = '#a9c79a'
 const FRAME = 110 // todas las criaturas grandes se colocan en un cuadro de 110 x 110, apoyadas abajo
@@ -226,22 +228,68 @@ export function creatureArt(creature) {
   }
 }
 
+// Tu especie en grande lleva un tercio de los píxeles del dibujo original y 8 tonos planos, para
+// que no tenga más definición que el resto del juego (opción elegida por Cris).
+const BLOCK = 3
+const LOOK = { tones: 8, contrast: 1.1, saturation: 1.05, minShare: 0.02 }
+
+function simplified(body, main, eyeHex) {
+  const key = `simple|${body}|${main}|${eyeHex}`
+  if (cache.has(key)) return cache.get(key)
+  const image = tinted('big', body, main, eyeHex)
+  const { width, height, cells, cover } = shrink(image, Math.round(image.height / BLOCK), 70)
+  const flat = flatten(cells, LOOK)
+  const isEdge = (n) => [1, -1, width, -width].some((d) => !cells[n + d])
+
+  // Los ojos se pintan aparte, porque al reducir se emborronan: pupila oscura, brillo arriba a la
+  // izquierda y el color elegido abajo.
+  const color = hexToRgb(eyeHex)
+  const dark = mix(color, [18, 12, 22], 0.7)
+  const iris = mix(color, [255, 255, 255], 0.12)
+  for (const [cx, cy, rx, ry] of EYES[body]) {
+    const w = Math.max(2, Math.round((rx * 1.9) / BLOCK))
+    const h = Math.max(3, Math.round((ry * 2) / BLOCK))
+    const x0 = Math.round(cx / BLOCK - w / 2)
+    const y0 = Math.round(cy / BLOCK - h / 2)
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const n = (y0 + y) * width + x0 + x
+        if (!flat[n] || isEdge(n)) continue
+        flat[n] = x === 0 && y === 0 ? [255, 250, 235] : y === h - 1 ? iris : dark
+      }
+    }
+  }
+
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const ctx = canvas.getContext('2d')
+  const data = ctx.createImageData(width, height)
+  // El borde queda algo transparente donde el dibujo solo ocupa parte del píxel.
+  flat.forEach((c, n) => c && data.data.set([c[0], c[1], c[2], cover[n] > 200 ? 255 : 170], n * 4))
+  ctx.putImageData(data, 0, 0)
+  cache.set(key, canvas)
+  return canvas
+}
+
 // Dibuja la criatura grande en un canvas cuadrado (110 x 110 píxeles de dibujo, ampliado 4 veces),
 // centrada y apoyada abajo. creature.parts.body elige el cuerpo; creature.colors.main y
 // creature.colors.eyes, los colores. Los animales (con creature.role) usan su dibujo sin teñir.
 export function drawPixelCreatureBig(creature) {
   const animal = images.animal[creature.id]
-  const source = animal ?? (images.big[bodyOf(creature)] && tinted('big', bodyOf(creature), creature.colors?.main ?? DEFAULT_COLOR, creature.colors?.eyes ?? DEFAULT_EYE_COLOR))
-  const frame = Math.max(FRAME, source?.width ?? 0, source?.height ?? 0)
+  const body = bodyOf(creature)
+  const source = animal ?? (images.big[body] && simplified(body, creature.colors?.main ?? DEFAULT_COLOR, creature.colors?.eyes ?? DEFAULT_EYE_COLOR))
+  const scale = animal ? 1 : BLOCK
+  const w = (source?.width ?? 0) * scale
+  const h = (source?.height ?? 0) * scale
+  const frame = Math.max(FRAME, w, h)
   const canvas = document.createElement('canvas')
   canvas.width = frame * STORE
   canvas.height = frame * STORE
   if (!source) return canvas
   const ctx = canvas.getContext('2d')
   ctx.imageSmoothingEnabled = false
-  const x = Math.floor((frame - source.width) / 2)
-  const y = frame - 1 - source.height
-  ctx.drawImage(source, x * STORE, y * STORE, source.width * STORE, source.height * STORE)
+  ctx.drawImage(source, Math.floor((frame - w) / 2) * STORE, (frame - 1 - h) * STORE, w * STORE, h * STORE)
   return canvas
 }
 

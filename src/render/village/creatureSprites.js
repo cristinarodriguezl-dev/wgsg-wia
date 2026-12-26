@@ -2,80 +2,16 @@
 // que ocupa en pantalla y con pocos tonos planos. Así 1 píxel del dibujo = 1 píxel de la pantalla
 // y no se ven con más resolución que las casas.
 import * as THREE from 'three'
+import { flatten, shrink } from '../simplify.js'
 
-const TONES = 6 // colores distintos que quedan en cada criatura
+// 6 colores por criatura, con más contraste que el dibujo original porque se ven muy pequeñas.
+const LOOK = { tones: 6, contrast: 1.35, saturation: 1.5, light: 8 }
 const DARK = [27, 24, 32]
 const HIGHLIGHT = [255, 240, 196]
-const luma = (c) => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]
-const clamp = (v) => Math.max(0, Math.min(255, v))
-
-// Reduce la imagen haciendo la media de los píxeles que caen en cada uno de los nuevos.
-function shrink(image, height) {
-  const canvas = document.createElement('canvas')
-  canvas.width = image.width
-  canvas.height = image.height
-  const ctx = canvas.getContext('2d', { willReadFrequently: true })
-  ctx.drawImage(image, 0, 0)
-  const { data } = ctx.getImageData(0, 0, image.width, image.height)
-  const k = image.height / height
-  const width = Math.max(1, Math.round(image.width / k))
-  const cells = []
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const sum = [0, 0, 0]
-      let alpha = 0
-      let count = 0
-      for (let b = Math.floor(y * k); b < Math.max((y + 1) * k, Math.floor(y * k) + 1); b++) {
-        for (let a = Math.floor(x * k); a < Math.max((x + 1) * k, Math.floor(x * k) + 1); a++) {
-          count++
-          if (a >= image.width || b >= image.height) continue
-          const i = (b * image.width + a) * 4
-          alpha += data[i + 3]
-          for (let c = 0; c < 3; c++) sum[c] += data[i + c] * data[i + 3]
-        }
-      }
-      cells.push(alpha > count * 110 ? sum.map((v) => v / alpha) : null)
-    }
-  }
-  return { width, height, cells }
-}
-
-// Más contraste y color, y luego se agrupan los colores parecidos en unos pocos (k-medias).
-function flatten(cells) {
-  const solid = cells.filter(Boolean)
-  const mean = [0, 1, 2].map((c) => solid.reduce((s, v) => s + v[c], 0) / solid.length)
-  const vivid = solid.map((v) => {
-    const strong = v.map((x, c) => mean[c] + (x - mean[c]) * 1.35 + 8)
-    const l = luma(strong)
-    return strong.map((x) => clamp(l + (x - l) * 1.5))
-  })
-  const sorted = [...vivid].sort((a, b) => luma(a) - luma(b))
-  let centers = Array.from({ length: TONES }, (_, n) => sorted[Math.floor(((n + 0.5) / TONES) * sorted.length)])
-  const nearest = (v) => {
-    let best = 0
-    let bestD = Infinity
-    centers.forEach((c, n) => {
-      const d = (c[0] - v[0]) ** 2 + (c[1] - v[1]) ** 2 + (c[2] - v[2]) ** 2
-      if (d < bestD) [best, bestD] = [n, d]
-    })
-    return best
-  }
-  for (let round = 0; round < 8; round++) {
-    const groups = centers.map(() => [0, 0, 0, 0])
-    for (const v of vivid) {
-      const g = groups[nearest(v)]
-      for (let c = 0; c < 3; c++) g[c] += v[c]
-      g[3]++
-    }
-    centers = groups.map((g, n) => (g[3] ? [g[0] / g[3], g[1] / g[3], g[2] / g[3]] : centers[n]))
-  }
-  let k = 0
-  return cells.map((cell) => (cell ? centers[nearest(vivid[k++])] : null))
-}
 
 function bake(art, height) {
   const { width, cells } = shrink(art.image, height)
-  const flat = flatten(cells)
+  const flat = flatten(cells, LOOK)
   const k = height / art.image.height
   // Los ojos se pintan aparte: al reducir tanto el dibujo desaparecerían.
   for (const [cx, cy, rx, ry] of art.eyes) {
