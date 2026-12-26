@@ -473,7 +473,7 @@ export default function GameScreen({ world, simState, status, onSave, onMenu, on
           <div className="welcome-card" role="dialog">
             <h2>{welcome.message}</h2>
             <p className="hint">
-              Has estado fuera {welcome.days} {welcome.days === 1 ? 'día' : 'días'}. Población: {welcome.population[0]} → {welcome.population[1]}. Asentamientos:{' '}
+              Mientras no estabas {welcome.days === 1 ? 'ha pasado 1 día' : `han pasado ${welcome.days} días`} en tu mundo. Población: {welcome.population[0]} → {welcome.population[1]}. Asentamientos:{' '}
               {welcome.settlements[0]} → {welcome.settlements[1]}.
             </p>
             {welcome.events.length > 0 && (

@@ -1,11 +1,12 @@
 // Simulación del mundo. Corre en un Web Worker, aparte de la pantalla.
 // No importa nada de React ni de PixiJS: solo habla con la interfaz por mensajes.
-import { createInitialState, step, upgradeState, TICKS_PER_DAY, TICKS_PER_SECOND } from './simulation.js'
+import { createInitialState, step, stepAway, upgradeState, TICKS_PER_SECOND } from './simulation.js'
 import { applyAction, welcomeMessage } from './god.js'
 
-// Al volver se simula el tiempo que has estado fuera, como mucho estos días.
-const MAX_AWAY_DAYS = 30
-const DAY_MS = (TICKS_PER_DAY / TICKS_PER_SECOND) * 1000
+// Mientras no juegas el mundo sigue, pero mucho más lento: un día del juego cada 4 horas reales
+// (jugando es un día cada 20 segundos). Se calcula de golpe al volver, así que no hace falta un servidor encendido.
+const AWAY_DAY_MS = 4 * 60 * 60 * 1000
+const MAX_AWAY_DAYS = 6 * 365 // tope de un año real, para que cargar nunca se eternice
 
 let state = null
 let intervalId = null
@@ -31,13 +32,15 @@ function stop() {
 
 // Simula de golpe los días que no estabas y prepara la bienvenida.
 function catchUp(awayMs) {
-  const days = Math.min(MAX_AWAY_DAYS, Math.floor(awayMs / DAY_MS))
+  // Lo que no llega a un día entero se apunta para la próxima vez.
+  const total = Math.max(0, awayMs) + (state.awayCarryMs ?? 0)
+  const days = Math.min(MAX_AWAY_DAYS, Math.floor(total / AWAY_DAY_MS))
+  state.awayCarryMs = total % AWAY_DAY_MS
   if (days < 1) return null
-  const before = { population: state.population, settlements: state.settlements.length, events: state.events.length, day: state.day }
-  for (let i = 0; i < days * TICKS_PER_DAY; i++) step(state)
-  // Si a mitad te hicieron una pregunta, el tiempo se paró ahí.
+  const before = { population: state.population, settlements: state.settlements.length, day: state.day }
+  for (let i = 0; i < days; i++) stepAway(state)
   return {
-    days: state.day - before.day,
+    days,
     message: welcomeMessage(state),
     population: [before.population, state.population],
     settlements: [before.settlements, state.settlements.length],
