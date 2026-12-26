@@ -4,13 +4,22 @@
 // - Repetir lluvia o sol en el mismo sitio acaba en inundación o sequía.
 // - Los milagros que se repiten impresionan cada vez menos.
 // - Si les pide demasiado, se cansan: sube el miedo y baja el amor.
-import { addEvent, distance, findNewSpot, foundSettlement, HUNT_RANGE, DANGER_RANGE, random, randomRound, terrainOf } from './simulation.js'
+import { addEvent, canSplit, distance, findNewSpot, foundSettlement, HUNT_RANGE, DANGER_RANGE, random, randomRound, terrainOf } from './simulation.js'
 
 // Duraciones en días y umbrales.
 const REPEAT_THRESHOLD = 0.6 // si el mismo milagro sigue "reciente" por encima de esto, se pasa (inunda o seca)
 const REQUEST_WAIT_DAYS = 5 // si no contestas en estos días, sienten que los ignoras
 const SPREAD_RANGE = 0.35
 const MOVE_RANGE = 0.45
+
+// Ritmo de la relación: sube poco a poco con los milagros y se apaga despacio.
+const MIRACLE_LOVE = 2.5 // amor que da un milagro bueno la primera vez
+const MIRACLE_FAITH = 1.9
+const NEIGHBOUR_SHARE = 0.4 // parte de ese amor y esa fe que llega a los creyentes de alrededor
+const WONDER_FADE = 0.9 // cada día se olvida un 10% de los milagros recientes, y vuelven a impresionar
+const LOVE_FADE = 0.997 // el amor baja un 0,3% al día
+const LOVE_WEIGHT = 0.95 // cuánto pesan el amor y el miedo en la fe
+const FEAR_WEIGHT = 0.5
 
 const clamp = (v, min = 0, max = 100) => Math.max(min, Math.min(max, v))
 
@@ -228,14 +237,14 @@ export function miracle(state, s, type) {
       e.rain = 1 + Math.round(2 * power)
       for (const z of nearbyZones(state, s, 'Presa', HUNT_RANGE)) z.population = Math.min(60, z.population * 1.15)
       addEvent(state, `Llueve sobre ${s.name}.`)
-      gainLove = 4
-      gainFaith = 3
+      gainLove = MIRACLE_LOVE
+      gainFaith = MIRACLE_FAITH
     } else {
       clearWeather(e)
       e.sun = 1 + Math.round(2 * power)
       addEvent(state, `Días de sol en ${s.name}.`)
-      gainLove = 4
-      gainFaith = 3
+      gainLove = MIRACLE_LOVE
+      gainFaith = MIRACLE_FAITH
     }
   } else if (type === 'lightning') {
     const lost = Math.min(s.population, Math.max(1, Math.round(s.population * 0.06 * power)))
@@ -273,8 +282,14 @@ export function miracle(state, s, type) {
   if (gainLove) {
     // Un dios terrible que de pronto ayuda impresiona, pero se le quiere menos.
     const loveFactor = state.god.beliefs.nature === 'terrible' ? 0.6 : 1
-    s.love = clamp(s.love + gainLove * wonder * loveFactor)
-    s.faith = clamp(s.faith + gainFaith * wonder)
+    const love = gainLove * wonder * loveFactor
+    const faith = gainFaith * wonder
+    Object.assign(s, { love: clamp(s.love + love), faith: clamp(s.faith + faith) })
+    // Los creyentes de alrededor también lo ven, aunque les impresiona menos.
+    for (const o of knowing(state)) {
+      if (o === s || distance(o, s) > SPREAD_RANGE) continue
+      Object.assign(o, { love: clamp(o.love + love * NEIGHBOUR_SHARE), faith: clamp(o.faith + faith * NEIGHBOUR_SHARE) })
+    }
   }
 }
 
@@ -463,7 +478,7 @@ const REQUESTS = [
   {
     id: 'split',
     label: 'Un grupo quiere marcharse',
-    when: (state, s) => s.stage !== 'camp' && s.population > 40 && !s.effects.noSplit,
+    when: (state, s) => s.stage !== 'camp' && s.population > 40 && !s.effects.noSplit && canSplit(state, s),
     text: (s) => `Un grupo de ${s.name} quiere marcharse a fundar su propio hogar.`,
     options: [
       {
@@ -560,7 +575,7 @@ const REQUESTS = [
   {
     id: 'dispute',
     label: 'Dos familias se pelean',
-    when: (state, s) => s.population >= 25,
+    when: (state, s) => s.population >= 25 && canSplit(state, s),
     text: (s) => `Dos familias de ${s.name} se pelean por las tierras.`,
     options: [
       {
@@ -746,18 +761,18 @@ export function godDay(state, away = false) {
     }
     s.recent.rain *= 0.9
     s.recent.sun *= 0.9
-    s.recent.all *= 0.97
+    s.recent.all *= WONDER_FADE
     s.doubt = clamp(s.doubt - 1)
     s.fatigue = clamp(s.fatigue - 1.5 + (beliefs.worship === 'much' ? 0.5 : 0) + (s.effects.worship ? 3 : 0))
     if (!s.knowsGod) continue
 
     // Si no intervienes, todo se va apagando: el amor poco a poco y el miedo antes (más despacio si eres terrible).
-    s.love *= 0.985
+    s.love *= LOVE_FADE
     s.fear *= beliefs.nature === 'terrible' ? 0.985 : 0.97
     if (s.effects.worship && s.fatigue > 60) Object.assign(s, { love: clamp(s.love - 1), fear: clamp(s.fear + 1) })
 
     // La fe se mueve hacia lo que sienten por ti; rezar en el altar la mantiene viva.
-    const target = Math.min(100, s.love * 0.7 + s.fear * 0.5)
+    const target = Math.min(100, s.love * LOVE_WEIGHT + s.fear * FEAR_WEIGHT)
     const prayer = { much: 1.5, little: 0.5 }[beliefs.worship] ?? 1
     s.faith += (target - s.faith) * 0.02
     s.faith += (s.temple ? 0.25 : 0.1) * prayer - (s.temple ? 0.07 : 0.15)
