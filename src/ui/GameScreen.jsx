@@ -3,6 +3,7 @@ import WorldView from './WorldView.jsx'
 import SettlementView from './SettlementView.jsx'
 import CreaturePreview from './CreaturePreview.jsx'
 import WindowLayout from './WindowLayout.jsx'
+import CheatPanel from './CheatPanel.jsx'
 import { STAGES } from '../sim/simulation.js'
 import { actionsFor, pendingView, speciesBond } from '../sim/god.js'
 
@@ -46,7 +47,8 @@ const SPEEDS = [
 
 // Barras de fe, amor y miedo, con su número al lado (para no depender solo del color).
 // El cansancio no se enseña: se nota en cómo responden.
-function BondMeters({ values }) {
+// Con onChange (trucos abiertos) se cambian pulsando o arrastrando sobre ellas.
+function BondMeters({ values, onChange }) {
   const rows = [
     ['Fe', values.faith, 'faith'],
     ['Amor', values.love, 'love'],
@@ -57,9 +59,16 @@ function BondMeters({ values }) {
       {rows.map(([label, value, kind]) => (
         <div className="bond-row" key={kind}>
           <span>{label}</span>
-          <div className="bond-bar" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(value)}>
-            <div className={`bond-fill bond-${kind}`} style={{ width: `${Math.round(value)}%` }} />
-          </div>
+          {onChange ? (
+            <div className="bond-bar editable">
+              <div className={`bond-fill bond-${kind}`} style={{ width: `${Math.round(value)}%` }} />
+              <input type="range" min="0" max="100" aria-label={label} value={Math.round(value)} onChange={(e) => onChange({ [kind]: Number(e.target.value) })} />
+            </div>
+          ) : (
+            <div className="bond-bar" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(value)}>
+              <div className={`bond-fill bond-${kind}`} style={{ width: `${Math.round(value)}%` }} />
+            </div>
+          )}
           <span className="bond-value">{Math.round(value)}</span>
         </div>
       ))}
@@ -93,7 +102,7 @@ function Bubble({ x, y, children, onClose, wide = false, fading = false }) {
   )
 }
 
-export default function GameScreen({ world, simState, status, onSave, onMenu, onAction, welcome, onCloseWelcome, speed, onSpeed, settings, onSettings }) {
+export default function GameScreen({ world, simState, status, onSave, onMenu, onAction, onCheat, welcome, onCloseWelcome, speed, onSpeed, settings, onSettings }) {
   const [selectedId, setSelectedId] = useState(null)
   // Cuando pides a un asentamiento que se mude, eliges el destino en el planeta.
   const [movingId, setMovingId] = useState(null)
@@ -101,6 +110,7 @@ export default function GameScreen({ world, simState, status, onSave, onMenu, on
   const [tapped, setTapped] = useState(null)
   const [hovered, setHovered] = useState(null)
   const [showOptions, setShowOptions] = useState(false)
+  const [showCheats, setShowCheats] = useState(false)
   const settlements = simState?.settlements ?? []
   const selected = settlements.find((s) => s.id === selectedId)
   const moving = settlements.find((s) => s.id === movingId)
@@ -226,6 +236,9 @@ export default function GameScreen({ world, simState, status, onSave, onMenu, on
     )
   }
 
+  // Con los trucos abiertos se cambia la relación: en un asentamiento, solo la suya; en el planeta, la de todos los que te conocen.
+  const changeBond = showCheats && onCheat ? (values) => onCheat({ type: 'bond', settlementId: viewing, values }) : null
+
   function settlementPanel() {
     const actions = actionsFor(simState, selected)
     const effects = Object.keys(selected.effects).filter((k) => EFFECT_TEXT[k])
@@ -245,8 +258,8 @@ export default function GameScreen({ world, simState, status, onSave, onMenu, on
         </dl>
         {effects.length > 0 && <p className="hint effects">{effects.map((k) => EFFECT_TEXT[k]).join(' · ')}</p>}
 
-        {selected.knowsGod ? (
-          <BondMeters values={selected} />
+        {selected.knowsGod || changeBond ? (
+          <BondMeters values={selected} onChange={changeBond} />
         ) : (
           <p className="hint">Aquí no te conocen. Pulsa a un habitante para revelarte, o muéstrales un milagro.</p>
         )}
@@ -279,7 +292,7 @@ export default function GameScreen({ world, simState, status, onSave, onMenu, on
         </div>
 
         {bond ? (
-          <BondMeters values={bond} />
+          <BondMeters values={bond} onChange={changeBond} />
         ) : (
           <p className="hint">Nadie te conoce todavía. Entra en un asentamiento para revelarte.</p>
         )}
@@ -350,162 +363,170 @@ export default function GameScreen({ world, simState, status, onSave, onMenu, on
   }, [tapped])
 
   return (
-    <WindowLayout
-      className="game-layout"
-      left={moving ? movePanel() : viewing ? settlementPanel() : planetPanel()}
-      right={
-        <>
-          <div className="button-row">
-            <button onClick={onSave} disabled={!simState}>
-              Guardar
+    <>
+      <WindowLayout
+        className="game-layout"
+        left={moving ? movePanel() : viewing ? settlementPanel() : planetPanel()}
+        right={
+          <>
+            <div className="button-row">
+              <button onClick={onSave} disabled={!simState}>
+                Guardar
+              </button>
+              <button onClick={onMenu}>Menú</button>
+            </div>
+            <button className="compact" aria-expanded={showOptions} onClick={() => setShowOptions(!showOptions)}>
+              Opciones
             </button>
-            <button onClick={onMenu}>Menú</button>
-          </div>
-          <button className="compact" aria-expanded={showOptions} onClick={() => setShowOptions(!showOptions)}>
-            Opciones
-          </button>
-          {showOptions && (
-            <div className="options-panel">
-              <label>
-                <input type="checkbox" checked={settings.largeText} onChange={(e) => onSettings({ ...settings, largeText: e.target.checked })} />
-                Letra más grande
-              </label>
-              <label>
-                <input type="checkbox" checked={settings.reducedMotion} onChange={(e) => onSettings({ ...settings, reducedMotion: e.target.checked })} />
-                Sin destellos ni animaciones
-              </label>
-            </div>
-          )}
-          {status && <p className="status">{status}</p>}
-          {pending?.ignored && (
-            <div className="pending-card">
-              <p className="hint">{pending.settlementName}</p>
-              <p>{pending.text}</p>
-              {pending.kind === 'request' && <p className="hint">Siguen esperando tu respuesta.</p>}
-              <div className="pending-options">
-                {pending.options.map((label, index) => (
-                  <button key={label} className="compact" onClick={() => onAction({ type: 'answer', option: index })}>
-                    {label}
-                  </button>
-                ))}
+            {onCheat && (
+              <button className="compact" aria-expanded={showCheats} onClick={() => setShowCheats(!showCheats)}>
+                Trucos
+              </button>
+            )}
+            {showOptions && (
+              <div className="options-panel">
+                <label>
+                  <input type="checkbox" checked={settings.largeText} onChange={(e) => onSettings({ ...settings, largeText: e.target.checked })} />
+                  Letra más grande
+                </label>
+                <label>
+                  <input type="checkbox" checked={settings.reducedMotion} onChange={(e) => onSettings({ ...settings, reducedMotion: e.target.checked })} />
+                  Sin destellos ni animaciones
+                </label>
               </div>
-            </div>
-          )}
-          <h3>Crónica</h3>
-          <ul className="event-log">
-            {(simState?.events ?? []).map((event, index) => (
-              <li key={`${event.day}-${index}`}>
-                <span className="event-day">Día {event.day}</span> {event.text}
-              </li>
-            ))}
-          </ul>
-          <div className="time-row">
-            <span>Día {simState?.day ?? '...'}</span>
-            <div className="speed-buttons" role="group" aria-label="Velocidad del tiempo">
-              {SPEEDS.map((s) => (
-                <button
-                  key={s.value}
-                  className={`compact ${speed === s.value ? 'selected' : ''}`}
-                  aria-label={s.label}
-                  aria-pressed={speed === s.value}
-                  title={s.label}
-                  onClick={() => onSpeed(s.value)}
-                >
-                  {s.short}
-                </button>
+            )}
+            {status && <p className="status">{status}</p>}
+            {pending?.ignored && (
+              <div className="pending-card">
+                <p className="hint">{pending.settlementName}</p>
+                <p>{pending.text}</p>
+                {pending.kind === 'request' && <p className="hint">Siguen esperando tu respuesta.</p>}
+                <div className="pending-options">
+                  {pending.options.map((label, index) => (
+                    <button key={label} className="compact" onClick={() => onAction({ type: 'answer', option: index })}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            <h3>Crónica</h3>
+            <ul className="event-log">
+              {(simState?.events ?? []).map((event, index) => (
+                <li key={`${event.day}-${index}`}>
+                  <span className="event-day">Día {event.day}</span> {event.text}
+                </li>
               ))}
-            </div>
-          </div>
-        </>
-      }
-    >
-      {viewing ? (
-        <SettlementView
-          world={world}
-          simState={simState}
-          settlementId={viewing}
-          reducedMotion={settings.reducedMotion}
-          autoRotate={settings.autoRotate}
-          onAutoRotate={(autoRotate) => onSettings({ ...settings, autoRotate })}
-          paused={Boolean(tapped || asking)}
-          onTap={(thing) => tap(asking || thing?.kind === 'none' ? null : thing)}
-        />
-      ) : (
-        <WorldView
-          world={world}
-          simState={simState}
-          reducedMotion={settings.reducedMotion}
-          onSelectSettlement={(id) => !moving && openSettlement(id)}
-          onPickPoint={moving ? pickDestination : null}
-          onTap={tap}
-          onHover={(thing) => {
-            setHovered(thing)
-            if (thing) setTapped(null)
-          }}
-        />
-      )}
-      {tapped?.kind === 'villager' && viewing && villagerBubble()}
-      {tapText && (
-        <Bubble key={tapped.at} x={tapped.x} y={tapped.y} fading={!settings.reducedMotion}>
-          <p className="bubble-title">{tapText}</p>
-        </Bubble>
-      )}
-      {hoveredSettlement && !viewing && !moving && (
-        <Bubble x={hovered.x} y={hovered.y}>
-          <p className="bubble-title">{hoveredSettlement.name}</p>
-          <p className="bubble-text">
-            {stageName(hoveredSettlement.stage)} · {hoveredSettlement.population} habitantes
-            {hoveredSettlement.knowsGod ? ' · te conocen' : ''}
-          </p>
-        </Bubble>
-      )}
-      {moving && <div className="window-banner">Elige adónde quieres que se mude {moving.name}</div>}
-      {asking && !welcome && (
-        <div className="speech-overlay">
-          <div className="speech-scene">
-            <div className="speech-speaker">
-              <CreaturePreview creature={world.species} size={130} />
-              <span className="speech-name">Desde {asking.settlementName}</span>
-            </div>
-            <div className="speech-bubble" role="dialog" aria-label={`Mensaje desde ${asking.settlementName}`}>
-              <p>{asking.text}</p>
-              <div className="pending-options">
-                {asking.options.map((label, index) => (
-                  <button key={label} className="compact" onClick={() => onAction({ type: 'answer', option: index })}>
-                    {label}
+            </ul>
+            <div className="time-row">
+              <span>Día {simState?.day ?? '...'}</span>
+              <div className="speed-buttons" role="group" aria-label="Velocidad del tiempo">
+                {SPEEDS.map((s) => (
+                  <button
+                    key={s.value}
+                    className={`compact ${speed === s.value ? 'selected' : ''}`}
+                    aria-label={s.label}
+                    aria-pressed={speed === s.value}
+                    title={s.label}
+                    onClick={() => onSpeed(s.value)}
+                  >
+                    {s.short}
                   </button>
                 ))}
               </div>
-              <button className="compact speech-ignore" onClick={() => onAction({ type: 'ignore' })}>
-                Ignorar por ahora
+            </div>
+          </>
+        }
+      >
+        {viewing ? (
+          <SettlementView
+            world={world}
+            simState={simState}
+            settlementId={viewing}
+            reducedMotion={settings.reducedMotion}
+            autoRotate={settings.autoRotate}
+            onAutoRotate={(autoRotate) => onSettings({ ...settings, autoRotate })}
+            paused={Boolean(tapped || asking)}
+            onTap={(thing) => tap(asking || thing?.kind === 'none' ? null : thing)}
+          />
+        ) : (
+          <WorldView
+            world={world}
+            simState={simState}
+            reducedMotion={settings.reducedMotion}
+            onSelectSettlement={(id) => !moving && openSettlement(id)}
+            onPickPoint={moving ? pickDestination : null}
+            onTap={tap}
+            onHover={(thing) => {
+              setHovered(thing)
+              if (thing) setTapped(null)
+            }}
+          />
+        )}
+        {tapped?.kind === 'villager' && viewing && villagerBubble()}
+        {tapText && (
+          <Bubble key={tapped.at} x={tapped.x} y={tapped.y} fading={!settings.reducedMotion}>
+            <p className="bubble-title">{tapText}</p>
+          </Bubble>
+        )}
+        {hoveredSettlement && !viewing && !moving && (
+          <Bubble x={hovered.x} y={hovered.y}>
+            <p className="bubble-title">{hoveredSettlement.name}</p>
+            <p className="bubble-text">
+              {stageName(hoveredSettlement.stage)} · {hoveredSettlement.population} habitantes
+              {hoveredSettlement.knowsGod ? ' · te conocen' : ''}
+            </p>
+          </Bubble>
+        )}
+        {moving && <div className="window-banner">Elige adónde quieres que se mude {moving.name}</div>}
+        {asking && !welcome && (
+          <div className="speech-overlay">
+            <div className="speech-scene">
+              <div className="speech-speaker">
+                <CreaturePreview creature={world.species} size={130} />
+                <span className="speech-name">Desde {asking.settlementName}</span>
+              </div>
+              <div className="speech-bubble" role="dialog" aria-label={`Mensaje desde ${asking.settlementName}`}>
+                <p>{asking.text}</p>
+                <div className="pending-options">
+                  {asking.options.map((label, index) => (
+                    <button key={label} className="compact" onClick={() => onAction({ type: 'answer', option: index })}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <button className="compact speech-ignore" onClick={() => onAction({ type: 'ignore' })}>
+                  Ignorar por ahora
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+        {welcome && (
+          <div className="welcome-overlay">
+            <div className="welcome-card" role="dialog">
+              <h2>{welcome.message}</h2>
+              <p className="hint">
+                Mientras no estabas {welcome.days === 1 ? 'ha pasado 1 día' : `han pasado ${welcome.days} días`} en tu mundo. Población: {welcome.population[0]} → {welcome.population[1]}. Asentamientos:{' '}
+                {welcome.settlements[0]} → {welcome.settlements[1]}.
+              </p>
+              {welcome.events.length > 0 && (
+                <ul className="event-log">
+                  {welcome.events.map((event, index) => (
+                    <li key={index}>
+                      <span className="event-day">Día {event.day}</span> {event.text}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <button className="primary" onClick={onCloseWelcome}>
+                Seguir
               </button>
             </div>
           </div>
-        </div>
-      )}
-      {welcome && (
-        <div className="welcome-overlay">
-          <div className="welcome-card" role="dialog">
-            <h2>{welcome.message}</h2>
-            <p className="hint">
-              Mientras no estabas {welcome.days === 1 ? 'ha pasado 1 día' : `han pasado ${welcome.days} días`} en tu mundo. Población: {welcome.population[0]} → {welcome.population[1]}. Asentamientos:{' '}
-              {welcome.settlements[0]} → {welcome.settlements[1]}.
-            </p>
-            {welcome.events.length > 0 && (
-              <ul className="event-log">
-                {welcome.events.map((event, index) => (
-                  <li key={index}>
-                    <span className="event-day">Día {event.day}</span> {event.text}
-                  </li>
-                ))}
-              </ul>
-            )}
-            <button className="primary" onClick={onCloseWelcome}>
-              Seguir
-            </button>
-          </div>
-        </div>
-      )}
-    </WindowLayout>
+        )}
+      </WindowLayout>
+      {showCheats && onCheat && simState && <CheatPanel simState={simState} viewingId={viewing} onCheat={onCheat} />}
+    </>
   )
 }

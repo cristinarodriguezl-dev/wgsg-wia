@@ -165,6 +165,10 @@ export default function Game({ user, settings, onSettings }) {
     workerRef.current.postMessage({ type: 'action', action })
   }
 
+  function handleCheat(cheat) {
+    workerRef.current.postMessage({ type: 'cheat', cheat })
+  }
+
   function changeSpeed(value) {
     setSpeed(value)
     workerRef.current.postMessage({ type: 'speed', speed: value })
@@ -221,6 +225,7 @@ export default function Game({ user, settings, onSettings }) {
           onSave={handleSave}
           onMenu={goToMenu}
           onAction={handleAction}
+          onCheat={admin ? handleCheat : null}
           speed={speed}
           onSpeed={changeSpeed}
           settings={settings}

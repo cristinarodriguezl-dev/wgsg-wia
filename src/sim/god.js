@@ -362,6 +362,7 @@ function proposeName(state) {
 const QUESTIONS = [
   {
     id: 'nature',
+    label: '¿Cómo eres?',
     when: (state, bond) => state.day >= state.god.revealedDay + 5 && bond,
     text: () => 'Tus fieles se preguntan cómo eres. ¿Eres un dios bondadoso o terrible?',
     options: [
@@ -372,6 +373,7 @@ const QUESTIONS = [
   },
   {
     id: 'name',
+    label: 'Ponerte un nombre',
     when: (state, bond) => !state.god.name && bond && bond.faith >= 25,
     text: (state) => `Tus fieles quieren darte un nombre y proponen «${state.god.pending?.proposal}». ¿Te gusta?`,
     options: [
@@ -381,6 +383,7 @@ const QUESTIONS = [
   },
   {
     id: 'jealous',
+    label: '¿Te importa que recen a otros?',
     when: (state, bond) => state.god.beliefs.nature && bond && bond.faith >= 20,
     text: () => 'Algunos rezan también a los espíritus del bosque. ¿Te importa?',
     options: [
@@ -390,6 +393,7 @@ const QUESTIONS = [
   },
   {
     id: 'worship',
+    label: '¿Cuánto quieres que te recen?',
     when: (state, bond) => state.god.beliefs.jealous && bond && bond.faith >= 30,
     text: () => '¿Cuánto quieres que te recemos?',
     options: [
@@ -404,6 +408,7 @@ const QUESTIONS = [
 const REQUESTS = [
   {
     id: 'hunger',
+    label: 'Pasan hambre',
     when: (state, s) => s.food < s.population * 1.5,
     text: (s) => `En ${s.name} pasan hambre y te piden ayuda.`,
     options: [
@@ -427,6 +432,7 @@ const REQUESTS = [
   },
   {
     id: 'predators',
+    label: 'Depredadores cerca',
     when: (state, s) => nearbyZones(state, s, 'Depredador', DANGER_RANGE).some((z) => z.population > 2),
     text: (s) => `Los depredadores rondan ${s.name}. ¿Qué deben hacer?`,
     options: [
@@ -456,6 +462,7 @@ const REQUESTS = [
   },
   {
     id: 'split',
+    label: 'Un grupo quiere marcharse',
     when: (state, s) => s.stage !== 'camp' && s.population > 40 && !s.effects.noSplit,
     text: (s) => `Un grupo de ${s.name} quiere marcharse a fundar su propio hogar.`,
     options: [
@@ -483,6 +490,7 @@ const REQUESTS = [
   },
   {
     id: 'feast',
+    label: 'Quieren hacer una fiesta',
     when: (state, s) => s.food > s.population * 5,
     text: (s) => `${s.name} quiere celebrar una fiesta en tu honor con la comida guardada.`,
     options: [
@@ -504,6 +512,7 @@ const REQUESTS = [
   },
   {
     id: 'sickness',
+    label: 'Hay una enfermedad',
     when: (state, s) => s.population >= 15 && random(state) < 0.3,
     text: (s) => `Una enfermedad se extiende por ${s.name}.`,
     options: [
@@ -533,6 +542,7 @@ const REQUESTS = [
   },
   {
     id: 'offering',
+    label: 'Ofrecerte animales',
     when: (state, s) => nearbyZones(state, s, 'Presa', HUNT_RANGE).some((z) => z.population > 20),
     text: (s) => `${s.name} quiere ofrecerte animales en sacrificio.`,
     options: [
@@ -549,6 +559,7 @@ const REQUESTS = [
   },
   {
     id: 'dispute',
+    label: 'Dos familias se pelean',
     when: (state, s) => s.population >= 25,
     text: (s) => `Dos familias de ${s.name} se pelean por las tierras.`,
     options: [
@@ -571,6 +582,7 @@ const REQUESTS = [
   },
   {
     id: 'idols',
+    label: 'Rezan a otros dioses',
     when: (state, s) => state.god.beliefs.jealous === 'jealous' && (s.faith < 35 || (s.fear > 60 && s.love < 25)) && !s.effects.idols,
     text: (s) => `En ${s.name} algunos han empezado a rezar a otros dioses.`,
     options: [
@@ -646,6 +658,26 @@ function answerPending(state, option) {
   if (!s || !def.options[option]) return
   s.faith = clamp(s.faith + 1)
   def.options[option].apply(state, s)
+}
+
+// Para el panel de trucos: todo lo que pueden decirte y si ahora mismo tiene sentido
+// (sin animales cerca no hay a quién ahuyentar ni qué ofrecer).
+export function talksFor(state, s) {
+  const needs = {
+    predators: () => nearbyZones(state, s, 'Depredador', DANGER_RANGE).length > 0,
+    offering: () => nearbyZones(state, s, 'Presa', HUNT_RANGE).length > 0,
+  }
+  return [
+    ...QUESTIONS.map((q) => ({ kind: 'question', id: q.id, label: q.label, possible: true })),
+    ...REQUESTS.map((r) => ({ kind: 'request', id: r.id, label: r.label, possible: needs[r.id]?.() ?? true })),
+  ]
+}
+
+// Hace que te digan algo ya, sin esperar a que se den las condiciones.
+export function askNow(state, s, kind, id) {
+  if (!talksFor(state, s).some((t) => t.kind === kind && t.id === id && t.possible)) return
+  state.god.pending = { kind, id, settlementId: s.id, askedDay: state.day }
+  if (id === 'name') state.god.pending.proposal = proposeName(state)
 }
 
 function updatePending(state) {

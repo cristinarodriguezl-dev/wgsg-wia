@@ -400,6 +400,78 @@ input[type='range'] {
     inset 0 1px 0 rgba(255, 255, 255, 0.07);
 }
 
+/* Con los trucos abiertos cada barra es un control deslizante invisible puesto encima. */
+.bond-bar.editable {
+  position: relative;
+  overflow: visible;
+  outline: 1px dashed var(--accent);
+  outline-offset: 2px;
+}
+
+.bond-bar.editable input {
+  position: absolute;
+  inset: -8px 0;
+  height: calc(100% + 16px);
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+  appearance: none;
+}
+
+/* Tirador de 1 px: así el valor es justo el del punto que pulsas. */
+.bond-bar.editable input::-webkit-slider-thumb {
+  appearance: none;
+  width: 1px;
+  height: 100%;
+}
+
+.bond-bar.editable input::-moz-range-thumb {
+  width: 1px;
+  border: none;
+}
+
+.bond-bar.editable:focus-within {
+  outline: 3px solid #f1d58a;
+}
+
+/* Trucos (cuentas de administrador): una franja debajo de la ventana */
+.cheat-panel {
+  flex-flow: row wrap;
+  gap: 14px 24px;
+  width: fit-content;
+  max-width: 1268px;
+  margin: 14px auto 0;
+}
+
+.cheat-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1 1 240px;
+}
+
+.cheat-slider {
+  display: grid;
+  grid-template-columns: 5.5em 1fr 2em;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+}
+
+.cheat-slider span:last-child {
+  text-align: right;
+}
+
+select {
+  font: inherit;
+  color: var(--text);
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--edge);
+  background: #1f1d23;
+}
+
 /* Entrar, crear cuenta y recuperar contraseña */
 .auth-panel {
   width: 340px;
@@ -726,7 +798,8 @@ html.large-text {
 
 /* Que se vea siempre qué está seleccionado con el teclado. */
 button:focus-visible,
-input:focus-visible {
+input:focus-visible,
+select:focus-visible {
   outline: 3px solid #f1d58a;
   outline-offset: 2px;
 }

@@ -2,10 +2,12 @@
 // No importa nada de React ni de PixiJS: solo habla con la interfaz por mensajes.
 import { createInitialState, step, stepAway, upgradeState, TICKS_PER_SECOND } from './simulation.js'
 import { applyAction, welcomeMessage } from './god.js'
+import { applyCheat } from './cheats.js'
 
 // Mientras no juegas el mundo sigue, pero mucho más lento: un día del juego cada 4 horas reales
 // (jugando es un día cada 20 segundos). Se calcula de golpe al volver, así que no hace falta un servidor encendido.
 const AWAY_DAY_MS = 4 * 60 * 60 * 1000
+const REAL_DAY_MS = 24 * 60 * 60 * 1000
 const MAX_AWAY_DAYS = 6 * 365 // tope de un año real, para que cargar nunca se eternice
 
 let state = null
@@ -74,6 +76,16 @@ self.onmessage = (event) => {
       applyAction(state, message.action)
       self.postMessage({ type: 'state', state })
       break
+    case 'cheat': {
+      if (!state) break
+      // "Volver tras X días" usa el mismo cálculo que al cargar la partida.
+      const away = message.cheat.type === 'away'
+      const welcome = away ? catchUp(message.cheat.realDays * REAL_DAY_MS) : null
+      if (!away) applyCheat(state, message.cheat)
+      self.postMessage({ type: 'state', state })
+      if (welcome) self.postMessage({ type: 'welcome', welcome })
+      break
+    }
     case 'speed':
       speed = message.speed
       break
