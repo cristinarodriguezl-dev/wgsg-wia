@@ -410,6 +410,9 @@ export default function GameScreen({ world, simState, status, onSave, onMenu, on
           simState={simState}
           settlementId={viewing}
           reducedMotion={settings.reducedMotion}
+          autoRotate={settings.autoRotate}
+          onAutoRotate={(autoRotate) => onSettings({ ...settings, autoRotate })}
+          paused={Boolean(tapped || asking)}
           onTap={(thing) => setTapped(asking || !thing || thing.kind === 'none' ? null : thing)}
         />
       ) : (

@@ -11,12 +11,14 @@ import { hasSavedGame, loadGame, saveGame } from './save/saveStore.js'
 const SAVE_SLOT = 'main'
 const SETTINGS_KEY = 'god-game-settings'
 
-// Opciones de accesibilidad. Se guardan en el navegador para la próxima vez.
+// Opciones de accesibilidad y giro automático de la aldea. Se guardan en el navegador para la próxima vez.
+const DEFAULT_SETTINGS = { largeText: false, reducedMotion: false, autoRotate: true }
+
 function loadSettings() {
   try {
-    return { largeText: false, reducedMotion: false, ...JSON.parse(localStorage.getItem(SETTINGS_KEY)) }
+    return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY)) }
   } catch {
-    return { largeText: false, reducedMotion: false }
+    return DEFAULT_SETTINGS
   }
 }
 
