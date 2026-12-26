@@ -1,0 +1,864 @@
+:root {
+  --text: #e9e2d4;
+  --text-soft: #c4b9a8;
+  --accent: #c9973f;
+  --accent-dark: #8f6522;
+  --panel-top: #3a3541;
+  --panel-bottom: #2b2730;
+  --edge: #1a181e;
+
+  font-family: Nunito, system-ui, sans-serif;
+  color: var(--text);
+  background: radial-gradient(ellipse at 50% 30%, #35303b 0%, #1d1b21 75%) fixed;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+h1,
+h2,
+h3 {
+  font-family: Nunito, system-ui, sans-serif;
+  font-weight: normal;
+  letter-spacing: 0.02em;
+}
+
+h3 {
+  font-size: 1rem;
+  color: var(--text-soft);
+}
+
+.app {
+  padding: 20px;
+}
+
+.hint {
+  font-size: 0.85rem;
+  color: var(--text-soft);
+  line-height: 1.35;
+}
+
+/* Botones con volumen: parecen teclas que se hunden al pulsar */
+button {
+  font: inherit;
+  padding: 7px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--edge);
+  background: linear-gradient(#5d5768, #433e4c);
+  color: var(--text);
+  cursor: pointer;
+  box-shadow:
+    0 3px 0 #17151b,
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  transition: transform 0.05s;
+}
+
+button:hover:not(:disabled) {
+  background: linear-gradient(#6a6476, #4d4857);
+}
+
+button:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow:
+    0 1px 0 #17151b,
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+button.primary {
+  background: linear-gradient(#ddb065, var(--accent-dark));
+  color: #1f1b24;
+  font-weight: 600;
+  box-shadow:
+    0 3px 0 #5a3f14,
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+button.primary:hover:not(:disabled) {
+  background: linear-gradient(#e6bc74, #9b6f28);
+}
+
+button.small {
+  padding: 2px 0;
+  width: 30px;
+}
+
+input[type='text'] {
+  font: inherit;
+  color: var(--text);
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--edge);
+  background: #1f1d23;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.5);
+}
+
+input[type='range'] {
+  accent-color: var(--accent);
+  width: 100%;
+}
+
+/* Disposición: márgenes con controles y ventana al mundo en el centro */
+.window-layout {
+  display: grid;
+  grid-template-columns: 280px auto 280px;
+  gap: 20px;
+  justify-content: center;
+  align-items: stretch;
+}
+
+.margin {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  border: 1px solid var(--edge);
+  background: linear-gradient(var(--panel-top), var(--panel-bottom));
+  box-shadow:
+    0 8px 20px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+
+.margin-spacer {
+  flex: 1;
+}
+
+.screen-title {
+  font-size: 1.6rem;
+}
+
+.window-frame {
+  align-self: start;
+  padding: 14px;
+  border-radius: 14px;
+  background: linear-gradient(150deg, #7a6650, #4a3d31 55%, #33291f);
+  box-shadow:
+    0 16px 36px rgba(0, 0, 0, 0.6),
+    inset 0 2px 0 rgba(255, 255, 255, 0.18),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.4);
+}
+
+.window-glass {
+  position: relative;
+  width: 640px;
+  height: 480px;
+  border-radius: 6px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #0f1424;
+  box-shadow: 0 0 0 3px #261e17;
+}
+
+/* Sombra interior y reflejo del cristal, por encima de todo lo que se ve dentro */
+.window-glass::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 50px rgba(0, 0, 0, 0.6);
+  background: linear-gradient(125deg, rgba(255, 255, 255, 0.07), transparent 35%);
+}
+
+.scene-space {
+  background:
+    radial-gradient(1px 1px at 12% 20%, #ffffffaa, transparent),
+    radial-gradient(1px 1px at 80% 15%, #ffffff88, transparent),
+    radial-gradient(1.5px 1.5px at 65% 70%, #ffffff99, transparent),
+    radial-gradient(1px 1px at 30% 85%, #ffffff77, transparent),
+    radial-gradient(1px 1px at 90% 60%, #ffffff88, transparent),
+    radial-gradient(1px 1px at 45% 8%, #ffffff66, transparent),
+    radial-gradient(ellipse at 50% 50%, #1c2440, #0b0f1c 75%);
+}
+
+.scene-ground {
+  /* La criatura se apoya abajo, con los pies sobre la sombra. */
+  align-items: flex-end;
+  padding-bottom: 50px;
+  background:
+    radial-gradient(ellipse 22% 5% at 50% 88.5%, #9c9282 0 60%, transparent 62%),
+    linear-gradient(#cdd6dc, #e4e0d6 62%, #d6cfc0 62.2%, #bfb6a4);
+}
+
+.world-view,
+.svg-preview,
+.planet-canvas,
+.creature-canvas {
+  line-height: 0;
+}
+
+/* Campos de los márgenes */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field-label {
+  font-weight: 600;
+  display: flex;
+  justify-content: space-between;
+}
+
+.field-value {
+  font-weight: normal;
+  color: var(--text-soft);
+}
+
+.chips,
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  padding: 3px 8px;
+  font-size: 0.8rem;
+}
+
+.chip.selected {
+  background: linear-gradient(#2a2730, #35313b);
+  border-color: var(--accent);
+  color: var(--accent);
+  transform: translateY(2px);
+  box-shadow:
+    0 1px 0 #17151b,
+    inset 0 2px 4px rgba(0, 0, 0, 0.5);
+}
+
+.swatch {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 6px;
+  box-shadow:
+    0 2px 0 #17151b,
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    inset 0 -6px 8px rgba(0, 0, 0, 0.25);
+}
+
+.swatch-original {
+  background: conic-gradient(#c98f8f, #9db39a, #6b84a8, #c9973f, #c98f8f);
+}
+
+.body-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.body-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 4px;
+  font-size: 0.8rem;
+}
+
+.body-option img {
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+}
+
+.body-option.selected {
+  background: linear-gradient(#2a2730, #35313b);
+  border-color: var(--accent);
+  color: var(--accent);
+  transform: translateY(2px);
+  box-shadow:
+    0 1px 0 #17151b,
+    inset 0 2px 4px rgba(0, 0, 0, 0.5);
+}
+
+.swatch.selected {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.trait {
+  display: grid;
+  grid-template-columns: 1fr 30px 26px 30px;
+  align-items: center;
+  gap: 6px;
+}
+
+.trait-value {
+  text-align: center;
+  font-weight: 600;
+}
+
+/* Pantalla de juego */
+.species-card {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.animal-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.animal-list li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.animal-list li div {
+  display: flex;
+  flex-direction: column;
+}
+
+.zone-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 50%;
+  border: 1px solid #1b1a20;
+  vertical-align: 1px;
+}
+
+.status {
+  font-size: 0.9rem;
+  color: var(--text-soft);
+  min-height: 1.2em;
+}
+
+/* Menú principal */
+.main-menu {
+  display: flex;
+  justify-content: center;
+  margin-top: 100px;
+}
+
+.menu-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 300px;
+  padding: 28px;
+  text-align: center;
+  border-radius: 14px;
+  border: 1px solid var(--edge);
+  background: linear-gradient(var(--panel-top), var(--panel-bottom));
+  box-shadow:
+    0 12px 28px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+
+.menu-panel .screen-title {
+  font-size: 2rem;
+  margin-bottom: 8px;
+}
+
+/* Asentamientos y crónica */
+.settlement-list,
+.event-log {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+}
+
+.settlement-list {
+  max-height: 150px;
+}
+
+.event-log {
+  flex: 1;
+  min-height: 0;
+  font-size: 0.85rem;
+  gap: 6px;
+}
+
+.event-day {
+  color: var(--text-soft);
+  font-size: 0.78rem;
+}
+
+.link-button {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  font-size: 0.9rem;
+}
+
+.settlement-title {
+  margin-bottom: 0;
+}
+
+.settlement-stats {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 6px 12px;
+  margin: 8px 0 0;
+}
+
+.settlement-stats dt {
+  color: var(--text-soft);
+}
+
+.settlement-stats dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 600;
+}
+
+/* En la partida los márgenes miden lo mismo que la ventana y la crónica se desplaza. */
+.game-layout .margin {
+  height: 508px;
+  box-sizing: border-box;
+  min-height: 0;
+}
+
+/* Relación con el dios */
+.bond-meters {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.8rem;
+}
+
+.bond-row {
+  display: grid;
+  grid-template-columns: 52px 1fr 26px;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-soft);
+}
+
+.bond-bar {
+  height: 7px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.35);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+}
+
+.bond-fill {
+  height: 100%;
+  border-radius: 4px;
+  transition: width 0.4s;
+}
+
+.bond-faith {
+  background: linear-gradient(#f1d58a, #c9973f);
+}
+
+.bond-love {
+  background: linear-gradient(#f0a3a8, #c0636b);
+}
+
+.bond-fear {
+  background: linear-gradient(#9aa6c4, #5a6487);
+}
+
+.action-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.action-grid.three {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+
+.action-grid button {
+  padding: 5px 4px;
+}
+
+.effects {
+  color: #e8c36a;
+}
+
+.believer-mark {
+  color: #e8c36a;
+}
+
+.button-row {
+  display: flex;
+  gap: 8px;
+}
+
+.button-row button {
+  flex: 1;
+}
+
+.pending-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #6b5630;
+  background: linear-gradient(#4a3f30, #392f24);
+  font-size: 0.9rem;
+  line-height: 1.35;
+}
+
+.pending-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pending-options button {
+  flex: 1 1 auto;
+}
+
+.welcome-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 10, 16, 0.55);
+}
+
+.welcome-card {
+  width: 420px;
+  max-height: 420px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px 22px;
+  border-radius: 12px;
+  border: 1px solid var(--edge);
+  background: linear-gradient(var(--panel-top), var(--panel-bottom));
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6);
+}
+
+.welcome-card .event-log {
+  max-height: 160px;
+}
+
+button.compact {
+  padding: 5px 8px;
+  font-size: 0.85rem;
+}
+
+/* Alguien de tu pueblo te habla: aparece en la ventana con su bocadillo y el tiempo se para. */
+.speech-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0 24px 24px;
+  background: linear-gradient(rgba(10, 10, 16, 0.1), rgba(10, 10, 16, 0.55));
+}
+
+.speech-scene {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  width: 100%;
+}
+
+.speech-speaker {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: none;
+  filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.5));
+}
+
+.speech-name {
+  margin-top: -6px;
+  padding: 2px 10px;
+  border-radius: 10px;
+  font-size: 0.75rem;
+  color: var(--text);
+  background: rgba(30, 26, 34, 0.85);
+}
+
+.speech-bubble {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 70px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  color: #2b2520;
+  background: linear-gradient(#f8f1e2, #e9dec7);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+  line-height: 1.4;
+}
+
+/* Pico del bocadillo apuntando a quien habla. */
+.speech-bubble::before {
+  content: '';
+  position: absolute;
+  left: -14px;
+  bottom: 22px;
+  border-width: 9px 16px 9px 0;
+  border-style: solid;
+  border-color: transparent #eee4cf transparent transparent;
+}
+
+.speech-ignore {
+  align-self: flex-end;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: #5a4d3f;
+  text-decoration: underline;
+}
+
+.bond-value {
+  text-align: right;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Letra más grande (opción de accesibilidad): todo lo que mide en rem crece. */
+html.large-text {
+  font-size: 118%;
+}
+
+/* Que se vea siempre qué está seleccionado con el teclado. */
+button:focus-visible,
+input:focus-visible {
+  outline: 3px solid #f1d58a;
+  outline-offset: 2px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.options-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.2);
+  font-size: 0.9rem;
+}
+
+.options-panel label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  cursor: pointer;
+}
+
+.time-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.speed-buttons {
+  display: flex;
+  gap: 4px;
+}
+
+.speed-buttons button {
+  min-width: 36px;
+  padding: 4px 6px;
+}
+
+.speed-buttons button.selected {
+  background: linear-gradient(#d9a94f, #a87a2c);
+  color: #2b2018;
+}
+
+.zoom-buttons {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.zoom-buttons button {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  font-size: 1.2rem;
+}
+
+/* Bocadillos dentro de la ventana */
+.map-bubble {
+  position: absolute;
+  z-index: 1;
+  max-height: 464px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  color: #2b2520;
+  background: linear-gradient(#f8f1e2, #e9dec7);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+  font-size: 0.9rem;
+  line-height: 1.35;
+}
+
+.bubble-title {
+  font-weight: 600;
+  padding-right: 18px;
+}
+
+.bubble-text {
+  color: #4a4036;
+}
+
+.bubble-options {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.bubble-options button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+}
+
+.option-reason {
+  font-size: 0.75rem;
+  opacity: 0.9;
+}
+
+.bubble-close {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  padding: 0 6px;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  color: #4a4036;
+  font-size: 1.1rem;
+}
+
+.window-banner {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1;
+  padding: 6px 14px;
+  border-radius: 10px;
+  background: rgba(30, 26, 34, 0.9);
+  font-size: 0.9rem;
+}
+
+/* Los bocadillos que solo informan no tapan los clics al mapa. */
+.map-bubble.passive {
+  pointer-events: none;
+}
+
+/* Pixel art: se amplía sin suavizar para que los píxeles sigan nítidos. */
+.pixelated {
+  image-rendering: pixelated;
+}
+
+/* Aldea en 3D pixelado */
+.village-canvas {
+  display: block;
+  width: 640px;
+  height: 480px;
+  cursor: grab;
+  touch-action: none;
+}
+
+.village-canvas:active {
+  cursor: grabbing;
+}
+
+.village-canvas:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* Giro automático: pequeño y tenue en la esquina; apagado se ve tachado. */
+.turn-toggle {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 1;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: rgba(13, 20, 38, 0.6);
+  box-shadow: none;
+  color: var(--text);
+  font-size: 16px;
+  line-height: 24px;
+  opacity: 0.7;
+}
+
+.turn-toggle:hover:not(:disabled),
+.turn-toggle:focus-visible {
+  background: rgba(13, 20, 38, 0.6);
+  opacity: 1;
+}
+
+.turn-toggle[aria-pressed='false'],
+.turn-toggle[aria-pressed='false']:hover:not(:disabled) {
+  background: linear-gradient(135deg, transparent 47%, var(--text) 47% 53%, transparent 53%), rgba(13, 20, 38, 0.6);
+}
+
+.turn-toggle ~ .zoom-buttons {
+  top: 40px;
+  right: 8px;
+}
+
+.view-error {
+  position: absolute;
+  padding: 0 40px;
+  text-align: center;
+}
