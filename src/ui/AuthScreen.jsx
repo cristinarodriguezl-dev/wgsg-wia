@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { authErrorText, logIn, MIN_PASSWORD_LENGTH, register, sendPasswordReset } from '../account/auth.js'
+import { authErrorText, logIn, logInWithGoogle, MIN_PASSWORD_LENGTH, register, sendPasswordReset } from '../account/auth.js'
 
 const TEXTS = {
   login: { title: 'Iniciar sesión', submit: 'Entrar' },
@@ -96,6 +96,12 @@ export default function AuthScreen() {
             {TEXTS[mode].submit}
           </button>
         </form>
+
+        {mode !== 'reset' && (
+          <button disabled={busy} onClick={() => run(logInWithGoogle)}>
+            Continuar con Google
+          </button>
+        )}
 
         <div className="auth-links">
           {mode === 'login' && (

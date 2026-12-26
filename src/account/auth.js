@@ -1,10 +1,12 @@
 // Registro, inicio y cierre de sesión. Las contraseñas las guarda y comprueba Firebase: el juego nunca las almacena.
 import {
   createUserWithEmailAndPassword,
+  GoogleAuthProvider,
   onAuthStateChanged,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
+  signInWithPopup,
   signOut,
 } from 'firebase/auth'
 import { auth } from './firebase.js'
@@ -21,6 +23,8 @@ export async function register(email, password) {
 }
 
 export const logIn = (email, password) => signInWithEmailAndPassword(auth, email, password)
+
+export const logInWithGoogle = () => signInWithPopup(auth, new GoogleAuthProvider())
 
 // No se dice si la cuenta existe, para no revelar quién juega.
 export async function sendPasswordReset(email) {
@@ -45,6 +49,12 @@ const ERROR_TEXT = {
   'auth/password-does-not-meet-requirements': 'La contraseña es demasiado fácil de adivinar.',
   'auth/too-many-requests': 'Demasiados intentos seguidos. Espera un poco y vuelve a probar.',
   'auth/network-request-failed': 'No hay conexión. Comprueba internet y vuelve a probar.',
+  'auth/popup-blocked': 'El navegador ha bloqueado la ventana de Google.',
+  'auth/unauthorized-domain': 'Esta dirección web no está autorizada en Firebase.',
 }
 
-export const authErrorText = (error) => ERROR_TEXT[error.code] ?? 'Algo ha fallado. Vuelve a probar.'
+// Texto para el jugador, o null si no ha sido un fallo (cerró la ventana de Google).
+export function authErrorText(error) {
+  if (error.code === 'auth/popup-closed-by-user' || error.code === 'auth/cancelled-popup-request') return null
+  return ERROR_TEXT[error.code] ?? 'Algo ha fallado. Vuelve a probar.'
+}
