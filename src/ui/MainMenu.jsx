@@ -69,7 +69,7 @@ export default function MainMenu({ email, save, oldSave, loadState, error, onRet
   return (
     <main className="main-menu">
       <div className="menu-panel">
-        <h1 className="screen-title">Juego de dios</h1>
+        <h1 className="screen-title">{import.meta.env.VITE_GAME_NAME}</h1>
         {content()}
         {error && (
           <p className="form-error" role="alert">

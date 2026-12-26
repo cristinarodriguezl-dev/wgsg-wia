@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { authErrorText, logIn, logInWithGoogle, MIN_PASSWORD_LENGTH, register, sendPasswordReset } from '../account/auth.js'
+import { authErrorText, logIn, MIN_PASSWORD_LENGTH, register, sendPasswordReset } from '../account/auth.js'
 
 const TEXTS = {
   login: { title: 'Iniciar sesión', submit: 'Entrar' },
@@ -50,7 +50,7 @@ export default function AuthScreen() {
   return (
     <main className="main-menu">
       <div className="menu-panel auth-panel">
-        <h1 className="screen-title">Juego de dios</h1>
+        <h1 className="screen-title">{import.meta.env.VITE_GAME_NAME}</h1>
         <h2>{TEXTS[mode].title}</h2>
 
         <form className="auth-form" onSubmit={handleSubmit}>
@@ -96,12 +96,6 @@ export default function AuthScreen() {
             {TEXTS[mode].submit}
           </button>
         </form>
-
-        {mode !== 'reset' && (
-          <button disabled={busy} onClick={() => run(logInWithGoogle)}>
-            Continuar con Google
-          </button>
-        )}
 
         <div className="auth-links">
           {mode === 'login' && (
