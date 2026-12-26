@@ -4,13 +4,17 @@ import { computeSeaLevel, getLandPoints, terrainAt } from './geography.js'
 import { emptyGod, godDay, inheritFaith, isBlocking, modifiersOf } from './god.js'
 
 export const TICKS_PER_SECOND = 5
-export const TICKS_PER_DAY = 100 // 20 segundos por día: el segundo asentamiento tarda unos 20–30 minutos
+export const TICKS_PER_DAY = 100 // 20 segundos por día: el segundo asentamiento tarda unos 40 minutos
 const START_POPULATION = 10
 const EVENT_LOG_SIZE = 30
 export const HUNT_RANGE = 0.3 // distancia (en radios del planeta) a la que se puede cazar
 export const DANGER_RANGE = 0.25 // distancia a la que molesta un depredador
-const SETTLE_MIN_DISTANCE = 0.13
+const SETTLE_MIN_DISTANCE = 0.18
 const SETTLE_MAX_DISTANCE = 0.34
+// Crías por habitante y día. Un campamento crece deprisa; una aldea ya hecha, más despacio.
+const CAMP_BIRTH_RATE = 0.035
+const BIRTH_RATE = 0.022
+const SPLIT_REST_DAYS = 120 // días que pasan entre un grupo que se marcha y el siguiente (unos 40 minutos)
 
 // Etapas de un asentamiento según su población.
 export const STAGES = [
@@ -100,6 +104,11 @@ export function upgradeState(saved) {
   return saved
 }
 
+// Un asentamiento nuevo, o del que acaba de irse un grupo, necesita tiempo antes de que se marche otro.
+export function canSplit(state, s) {
+  return state.day - Math.max(s.foundedDay, s.lastSplitDay ?? 0) >= SPLIT_REST_DAYS
+}
+
 export function foundSettlement(state, x, y, population, parent = null) {
   const terrain = terrainOf(state, x, y)
   const settlement = {
@@ -115,6 +124,7 @@ export function foundSettlement(state, x, y, population, parent = null) {
     stage: stageOf(population).id,
   }
   state.settlements.push(settlement)
+  if (parent) parent.lastSplitDay = state.day
   return settlement
 }
 
@@ -177,7 +187,8 @@ function simulateDay(state, away = false) {
       if (deaths > 0) addEvent(state, `Hambre en ${s.name}: mueren ${deaths}.`)
     } else if (s.food > s.population * 2) {
       // Si hay comida de sobra, nacen crías. La sociabilidad ayuda a criar.
-      const births = randomRound(state, s.population * 0.035 * (0.7 + sociability * 0.1) * mods.births)
+      const birthRate = s.population < STAGES[1].minPopulation ? CAMP_BIRTH_RATE : BIRTH_RATE
+      const births = randomRound(state, s.population * birthRate * (0.7 + sociability * 0.1) * mods.births)
       s.population += births
       if (births > 0 && s.population === births + 1) addEvent(state, `Nacen las primeras crías en ${s.name}.`)
     }
@@ -206,7 +217,7 @@ function simulateDay(state, away = false) {
 
     // Si se quedan demasiados para lo que da la tierra, un grupo se marcha a fundar otro.
     const capacity = landLimit * 0.9
-    if (s.population > capacity && s.stage !== 'camp' && mods.split && random(state) < 0.25) {
+    if (s.population > capacity && s.stage !== 'camp' && mods.split && canSplit(state, s) && random(state) < 0.25) {
       const spot = findNewSpot(state, s)
       if (spot) {
         const leaving = Math.round(s.population * 0.3)
