@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import WorldView from './WorldView.jsx'
 import SettlementView from './SettlementView.jsx'
 import CreaturePreview from './CreaturePreview.jsx'
@@ -34,6 +34,9 @@ const EFFECT_TEXT = {
 
 const TERRAIN_NAMES = { grass: 'Pradera', forest: 'Bosque', sand: 'Arena', rock: 'Roca', snow: 'Nieve', ice: 'Hielo', water: 'Agua' }
 
+// Cuánto dura el nombre de lo que has pulsado. El último segundo se va desvaneciendo (.fading en index.css).
+const NAME_MS = 3000
+
 const SPEEDS = [
   { value: 0, label: 'Pausa', short: '❚❚' },
   { value: 1, label: 'Velocidad normal', short: '×1' },
@@ -67,7 +70,7 @@ function BondMeters({ values }) {
 // Bocadillo que sale donde has pulsado, dentro de la ventana (640 x 480).
 // Después de dibujarse mide su alto y se coloca encima del punto si cabe, si no debajo,
 // sin salirse nunca de la ventana.
-function Bubble({ x, y, children, onClose, wide = false }) {
+function Bubble({ x, y, children, onClose, wide = false, fading = false }) {
   const ref = useRef(null)
   const width = wide ? 260 : 200
   const left = Math.min(640 - width - 8, Math.max(8, x - width / 2))
@@ -79,7 +82,7 @@ function Bubble({ x, y, children, onClose, wide = false }) {
     el.style.top = `${Math.max(8, top)}px`
   })
   return (
-    <div ref={ref} className={`map-bubble ${onClose ? '' : 'passive'}`} style={{ left, width }} role={onClose ? 'dialog' : 'status'}>
+    <div ref={ref} className={`map-bubble ${onClose ? '' : 'passive'} ${fading ? 'fading' : ''}`} style={{ left, width }} role={onClose ? 'dialog' : 'status'}>
       {children}
       {onClose && (
         <button className="bubble-close" aria-label="Cerrar" onClick={onClose}>
@@ -119,6 +122,11 @@ export default function GameScreen({ world, simState, status, onSave, onMenu, on
       setSelectedId(askingFrom)
       setTapped(null)
     }
+  }
+
+  // "at" distingue cada pulsación, para que al pulsar otra vez el nombre vuelva a empezar.
+  function tap(thing) {
+    setTapped(thing ? { ...thing, at: performance.now() } : null)
   }
 
   function openSettlement(id) {
@@ -334,6 +342,13 @@ export default function GameScreen({ world, simState, status, onSave, onMenu, on
   const hoveredSettlement = hovered && settlements.find((s) => s.id === hovered.id)
   const tapText = tapped && tapped.kind !== 'villager' ? describe(tapped) : null
 
+  // El nombre de lo pulsado se quita solo; el bocadillo de un habitante, que tiene botones, se queda.
+  useEffect(() => {
+    if (!tapped || tapped.kind === 'villager') return
+    const timer = setTimeout(() => setTapped(null), NAME_MS)
+    return () => clearTimeout(timer)
+  }, [tapped])
+
   return (
     <WindowLayout
       className="game-layout"
@@ -413,7 +428,7 @@ export default function GameScreen({ world, simState, status, onSave, onMenu, on
           autoRotate={settings.autoRotate}
           onAutoRotate={(autoRotate) => onSettings({ ...settings, autoRotate })}
           paused={Boolean(tapped || asking)}
-          onTap={(thing) => setTapped(asking || !thing || thing.kind === 'none' ? null : thing)}
+          onTap={(thing) => tap(asking || thing?.kind === 'none' ? null : thing)}
         />
       ) : (
         <WorldView
@@ -422,7 +437,7 @@ export default function GameScreen({ world, simState, status, onSave, onMenu, on
           reducedMotion={settings.reducedMotion}
           onSelectSettlement={(id) => !moving && openSettlement(id)}
           onPickPoint={moving ? pickDestination : null}
-          onTap={(thing) => setTapped(thing)}
+          onTap={tap}
           onHover={(thing) => {
             setHovered(thing)
             if (thing) setTapped(null)
@@ -431,7 +446,7 @@ export default function GameScreen({ world, simState, status, onSave, onMenu, on
       )}
       {tapped?.kind === 'villager' && viewing && villagerBubble()}
       {tapText && (
-        <Bubble x={tapped.x} y={tapped.y}>
+        <Bubble key={tapped.at} x={tapped.x} y={tapped.y} fading={!settings.reducedMotion}>
           <p className="bubble-title">{tapText}</p>
         </Bubble>
       )}

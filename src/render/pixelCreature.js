@@ -24,6 +24,8 @@ const EYES = {
   ethereal: [[19.8, 30.6, 3.2, 3.2, 140], [44.6, 31.1, 3.8, 4.2, 140]],
   amorphous: [[25.6, 23.4, 2.2, 3.2], [50, 25.5, 3.7, 4.2]],
 }
+// Los dibujos de estos cuerpos miran hacia la derecha; los demás (y los animales), hacia la izquierda.
+const FACES_RIGHT = new Set(['biped', 'radial'])
 const EYE_DARK_LIMIT = 105 // por debajo de esta luz (0-255) un píxel del ojo es ojo, no piel
 
 const BODIES = Object.keys(EYES)
@@ -208,17 +210,19 @@ function tinted(size, id, main, eyes) {
 
 const bodyOf = (creature) => (creature.parts?.body in EYES ? creature.parts.body : 'biped')
 
-// Dibujo de la criatura a su tamaño real, ya teñido, y dónde tiene los ojos (vacío en los animales).
+// Dibujo de la criatura a su tamaño real, ya teñido, dónde tiene los ojos (vacío en los animales)
+// y hacia dónde mira.
 // Lo usa la aldea para hacer sus versiones pequeñas.
 export function creatureArt(creature) {
   const animal = images.animal[creature.id]
-  if (animal) return { image: animal, eyes: [], kind: creature.id }
+  if (animal) return { image: animal, eyes: [], kind: creature.id, facesRight: false }
   const body = bodyOf(creature)
   if (!images.big[body]) return null
   return {
     image: tinted('big', body, creature.colors?.main ?? DEFAULT_COLOR, creature.colors?.eyes ?? DEFAULT_EYE_COLOR),
     eyes: EYES[body],
     kind: body,
+    facesRight: FACES_RIGHT.has(body),
   }
 }
 

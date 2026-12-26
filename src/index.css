@@ -798,6 +798,14 @@ input:focus-visible {
 .map-bubble.passive {
   pointer-events: none;
 }
+.map-bubble.fading {
+  animation: bubble-fade 1s ease-in 2s forwards;
+}
+@keyframes bubble-fade {
+  to {
+    opacity: 0;
+  }
+}
 
 /* Pixel art: se amplía sin suavizar para que los píxeles sigan nítidos. */
 .pixelated {
