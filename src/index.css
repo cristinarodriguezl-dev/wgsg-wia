@@ -1026,6 +1026,7 @@ select:focus-visible {
 
 /* ---------- Pantallas pequeñas: móviles y tabletas (clase puesta en usePhone.js) ----------
    La ventana va arriba y el margen debajo; con el móvil tumbado, la ventana a la izquierda y el margen a la derecha.
+   En la partida la ventana ocupa casi todo y el margen se abre por encima al pulsar su botón.
    La página no se desplaza: solo lo que hay dentro del margen. */
 .phone .app {
   padding: 16px 12px;
@@ -1093,7 +1094,8 @@ select:focus-visible {
 }
 
 .phone .game-layout .window-frame {
-  flex-basis: 46%;
+  flex: 1 1 0;
+  min-height: 0;
 }
 
 .phone .window-glass {
@@ -1130,6 +1132,54 @@ select:focus-visible {
   overflow: visible;
 }
 
+/* En la partida: los botones y el tiempo debajo de la ventana, y el margen abierto encima de ella. */
+.phone .game-layout .phone-side {
+  position: relative;
+  z-index: 2;
+  flex: none;
+}
+
+.phone .game-layout .phone-side > .margin {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 8px);
+  max-height: 46vh;
+  max-height: 46dvh;
+  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.55);
+}
+
+/* En la esquina de arriba; lo que tiene al lado le deja sitio. */
+.phone .panel-close {
+  position: relative;
+  z-index: 1;
+  align-self: flex-end;
+  width: 44px;
+  margin-bottom: -56px;
+  padding: 0;
+  font-size: 1.2rem;
+}
+
+.phone .panel-close ~ .settlement-title,
+.phone .panel-close ~ .button-row,
+.phone .panel-close + .pending-card {
+  margin-right: 54px;
+}
+
+.phone .bubble-options button {
+  justify-content: center;
+}
+
+.phone .window-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: max-content;
+  max-width: calc(100% - 68px);
+  left: 10px;
+  transform: none;
+}
+
 .phone-bar {
   display: flex;
   flex-wrap: wrap;
@@ -1140,10 +1190,6 @@ select:focus-visible {
 .phone-bar > button,
 .phone-bar > .time-row {
   flex: 1 1 auto;
-}
-
-.phone-bar > .status {
-  flex-basis: 100%;
 }
 
 .phone-tabs {
@@ -1281,6 +1327,10 @@ select:focus-visible {
   box-shadow: none;
 }
 
+.phone .panel-close ~ .cheat-panel {
+  padding-right: 54px;
+}
+
 @media (orientation: landscape) {
   /* Con el móvil tumbado hay poca altura: título más pequeño para que quepa el panel. */
   .phone .main-menu {
@@ -1296,10 +1346,30 @@ select:focus-visible {
     flex-direction: row;
   }
 
-  .phone .window-frame,
-  .phone .game-layout .window-frame {
+  .phone .window-frame {
     flex: 1 1 0;
     min-width: 0;
+  }
+
+  /* Partida: la ventana a todo lo ancho, y debajo los botones y el tiempo en una sola fila. */
+  .phone .game-layout {
+    flex-direction: column;
+  }
+
+  .phone .game-layout .phone-side {
+    flex: none;
+    flex-direction: row;
+  }
+
+  .phone .game-layout .phone-tabs {
+    flex: 1;
+  }
+
+  .phone .game-layout .phone-side > .margin {
+    left: auto;
+    width: clamp(280px, 42%, 360px);
+    max-height: calc(100vh - 76px);
+    max-height: calc(100dvh - 76px);
   }
 
   .phone .phone-side {

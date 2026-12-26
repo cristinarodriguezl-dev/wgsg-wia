@@ -3,7 +3,8 @@ import { usePhone } from './usePhone.js'
 // Disposición común: el mundo se ve a través de una ventana en el centro
 // y los controles quedan fuera, en los márgenes.
 // En pantallas pequeñas hay un solo margen, debajo de la ventana (o a su lado, con el móvil tumbado),
-// con pestañas (tabs) si las hay, y back y next quedan fijos en una barra al final.
+// y back y next quedan fijos en una barra al final.
+// En la partida (con tabs) la ventana ocupa casi todo y el margen solo sale, por encima de ella, si hay algo en left.
 export default function WindowLayout({ title, left, right, back, next, tabs, sceneClass = '', className = '', children }) {
   const phone = usePhone()
   // La ventana lleva key para que React la conserve (y no se vuelva a dibujar todo) al pasar de una disposición a otra.
@@ -19,12 +20,14 @@ export default function WindowLayout({ title, left, right, back, next, tabs, sce
       <div className={`window-layout ${className}`}>
         {windowFrame}
         <div className="phone-side" key="side">
+          {(!tabs || left) && (
+            <aside className="margin">
+              {heading}
+              {left}
+              {right}
+            </aside>
+          )}
           {tabs}
-          <aside className="margin">
-            {heading}
-            {left}
-            {right}
-          </aside>
           <div className="phone-bar">
             {back}
             {next}

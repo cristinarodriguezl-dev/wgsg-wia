@@ -222,6 +222,7 @@ export default function Game({ user, settings, onSettings }) {
           world={world}
           simState={simState}
           status={status}
+          saveFailed={status === SAVE_ERROR}
           onSave={handleSave}
           onMenu={goToMenu}
           onAction={handleAction}

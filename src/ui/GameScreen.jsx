@@ -109,7 +109,7 @@ function Bubble({ x, y, children, onClose, wide = false, fading = false }) {
   )
 }
 
-export default function GameScreen({ world, simState, status, onSave, onMenu, onAction, onCheat, welcome, onCloseWelcome, speed, onSpeed, settings, onSettings }) {
+export default function GameScreen({ world, simState, status, onSave, onMenu, onAction, onCheat, saveFailed, welcome, onCloseWelcome, speed, onSpeed, settings, onSettings }) {
   const [selectedId, setSelectedId] = useState(null)
   // Cuando pides a un asentamiento que se mude, eliges el destino en el planeta.
   const [movingId, setMovingId] = useState(null)
@@ -118,9 +118,9 @@ export default function GameScreen({ world, simState, status, onSave, onMenu, on
   const [hovered, setHovered] = useState(null)
   const [showOptions, setShowOptions] = useState(false)
   const [showCheats, setShowCheats] = useState(false)
-  // En el móvil solo se ve una parte de los márgenes cada vez: 'place', 'chronicle', 'menu' o 'cheats'.
+  // En el móvil los márgenes se abren por partes encima de la ventana: 'place', 'chronicle', 'menu' o 'cheats'. null: cerrado.
   const phone = usePhone()
-  const [tab, setTab] = useState('place')
+  const [tab, setTab] = useState(null)
   const settlements = simState?.settlements ?? []
   const selected = settlements.find((s) => s.id === selectedId)
   const moving = settlements.find((s) => s.id === movingId)
@@ -141,20 +141,21 @@ export default function GameScreen({ world, simState, status, onSave, onMenu, on
       setMovingId(null)
       setSelectedId(askingFrom)
       setTapped(null)
-      setTab('place')
+      setTab(null)
     }
   }
 
   // "at" distingue cada pulsación, para que al pulsar otra vez el nombre vuelva a empezar.
   function tap(thing) {
     setTapped(thing ? { ...thing, at: performance.now() } : null)
+    if (thing?.kind === 'villager') setTab(null)
   }
 
   function openSettlement(id) {
     setTapped(null)
     setHovered(null)
     setSelectedId(id)
-    setTab('place')
+    setTab(null)
   }
 
   function act(action) {
@@ -163,7 +164,7 @@ export default function GameScreen({ world, simState, status, onSave, onMenu, on
 
   function startMoving() {
     setMovingId(selected.id)
-    setTab('place')
+    setTab(null)
   }
 
   function pickDestination(x, y) {
@@ -460,16 +461,19 @@ export default function GameScreen({ world, simState, status, onSave, onMenu, on
     <CheatPanel simState={simState} viewingId={viewing} onCheat={onCheat} barsPlace={phone ? `en la pestaña ${viewing ? 'Aldea' : 'Planeta'}` : undefined} />
   )
 
-  // Móvil: los dos márgenes repartidos en pestañas. La de trucos solo sale si están abiertos.
+  // Móvil: los dos márgenes repartidos en botones; cada uno abre su parte y, pulsado otra vez, la cierra.
+  // El de trucos solo sale si están activados.
   const tabs = [
     { id: 'place', label: viewing ? 'Aldea' : 'Planeta', content: place },
     { id: 'chronicle', label: 'Crónica', content: chronicle, notice: pending?.ignored },
     {
       id: 'menu',
       label: 'Opciones',
+      notice: saveFailed,
       content: (
         <>
           {saveAndMenu}
+          {statusLine}
           {optionChecks}
           {onCheat && (
             <button
@@ -487,7 +491,7 @@ export default function GameScreen({ world, simState, status, onSave, onMenu, on
     },
     ...(cheatPanel ? [{ id: 'cheats', label: 'Trucos', content: cheatPanel }] : []),
   ]
-  const openTab = tabs.find((t) => t.id === tab) ?? tabs[0]
+  const openTab = tabs.find((t) => t.id === tab)
 
   return (
     <>
@@ -497,11 +501,11 @@ export default function GameScreen({ world, simState, status, onSave, onMenu, on
           phone && (
             <div className="phone-tabs" role="group" aria-label="Paneles">
               {tabs.map((t) => (
-                <button key={t.id} aria-pressed={t === openTab} className={t === openTab ? 'selected' : ''} onClick={() => setTab(t.id)}>
+                <button key={t.id} aria-expanded={t === openTab} className={t === openTab ? 'selected' : ''} onClick={() => setTab(t === openTab ? null : t.id)}>
                   {t.label}
                   {t.notice && (
                     <span className="tab-notice">
-                      <span className="visually-hidden"> (hay algo sin responder)</span>
+                      <span className="visually-hidden"> (hay un aviso)</span>
                     </span>
                   )}
                 </button>
@@ -509,7 +513,18 @@ export default function GameScreen({ world, simState, status, onSave, onMenu, on
             </div>
           )
         }
-        left={phone ? openTab.content : place}
+        left={
+          phone
+            ? openTab && (
+                <>
+                  <button className="panel-close" aria-label="Cerrar" onClick={() => setTab(null)}>
+                    ×
+                  </button>
+                  {openTab.content}
+                </>
+              )
+            : place
+        }
         right={
           !phone && (
             <>
@@ -529,14 +544,7 @@ export default function GameScreen({ world, simState, status, onSave, onMenu, on
             </>
           )
         }
-        next={
-          phone && (
-            <>
-              {statusLine}
-              {timeRow}
-            </>
-          )
-        }
+        next={phone && timeRow}
       >
         {viewing ? (
           <SettlementView
@@ -578,7 +586,12 @@ export default function GameScreen({ world, simState, status, onSave, onMenu, on
             </p>
           </Bubble>
         )}
-        {moving && <div className="window-banner">Elige adónde quieres que se mude {moving.name}</div>}
+        {moving && (
+          <div className="window-banner">
+            Elige adónde quieres que se mude {moving.name}
+            {phone && <button onClick={() => setMovingId(null)}>Cancelar</button>}
+          </div>
+        )}
         {asking && !welcome && (
           <div className="speech-overlay">
             <div className="speech-scene">
