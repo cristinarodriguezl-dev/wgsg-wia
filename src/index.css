@@ -100,7 +100,9 @@ button.small {
   width: 30px;
 }
 
-input[type='text'] {
+input[type='text'],
+input[type='email'],
+input[type='password'] {
   font: inherit;
   color: var(--text);
   padding: 7px 10px;
@@ -377,6 +379,56 @@ input[type='range'] {
 .menu-panel .screen-title {
   font-size: 2rem;
   margin-bottom: 8px;
+}
+
+/* Entrar, crear cuenta y recuperar contraseña */
+.auth-panel {
+  width: 340px;
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  text-align: left;
+}
+
+.auth-form input:not([type='checkbox']) {
+  width: 100%;
+}
+
+.check-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  cursor: pointer;
+}
+
+.auth-links,
+.account-row {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.account-row {
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}
+
+.form-error {
+  color: #ffb4a2;
+}
+
+button.text-button,
+button.text-button:hover:not(:disabled) {
+  padding: 4px 6px;
+  border: none;
+  background: none;
+  box-shadow: none;
+  color: var(--text);
+  text-decoration: underline;
 }
 
 /* Asentamientos y crónica */

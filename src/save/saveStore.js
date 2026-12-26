@@ -11,9 +11,9 @@ const dbPromise = openDB(DB_NAME, DB_VERSION, {
   },
 })
 
-export async function saveGame(slot, data) {
+export async function saveGame(slot, data, savedAt = Date.now()) {
   const db = await dbPromise
-  await db.put(STORE_NAME, { data, savedAt: Date.now() }, slot)
+  await db.put(STORE_NAME, { data, savedAt }, slot)
 }
 
 // Devuelve la partida y cuándo se guardó (para saber cuánto tiempo has estado fuera).
@@ -23,8 +23,7 @@ export async function loadGame(slot) {
   return save ? { data: save.data, savedAt: save.savedAt } : null
 }
 
-export async function hasSavedGame(slot) {
+export async function deleteGame(slot) {
   const db = await dbPromise
-  const key = await db.getKey(STORE_NAME, slot)
-  return key !== undefined
+  await db.delete(STORE_NAME, slot)
 }
