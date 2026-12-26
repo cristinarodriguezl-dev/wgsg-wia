@@ -12,5 +12,11 @@ service cloud.firestore {
         && request.resource.data.data.size() < 500000
         && request.resource.data.savedAt is number;
     }
+
+    // Administradores. Cada cuenta puede mirar si ella lo es, pero nadie puede escribir aquí desde el juego:
+    // se añaden a mano en la consola de Firebase.
+    match /admins/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+    }
   }
 }

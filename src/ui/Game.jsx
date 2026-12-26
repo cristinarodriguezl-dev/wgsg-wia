@@ -7,6 +7,7 @@ import { DEFAULT_PLANET } from '../data/planetOptions.js'
 import { DEFAULT_CREATURE } from '../data/creatureParts.js'
 import { PREDEFINED_ANIMALS } from '../data/animals.js'
 import { logOut } from '../account/auth.js'
+import { isAdmin } from '../account/role.js'
 import { loadFromAccount, loadOldSave, moveOldSaveToAccount, saveLocalCopy, saveToAccount } from '../save/accountSave.js'
 
 // Guardado automático: en el navegador muy a menudo; en la cuenta menos, porque Firebase tiene un máximo diario gratis.
@@ -21,6 +22,7 @@ const keptAccountKey = (uid) => `god-game-kept-account-save-${uid}`
 // El juego de una cuenta: menú, editores y partida.
 export default function Game({ user, settings, onSettings }) {
   const uid = user.uid
+  const [admin, setAdmin] = useState(false)
   const workerRef = useRef(null)
   const [screen, setScreen] = useState('menu')
   const [save, setSave] = useState(null)
@@ -69,6 +71,11 @@ export default function Game({ user, settings, onSettings }) {
   useEffect(() => {
     findSaves()
   }, [findSaves])
+
+  // Si no se puede comprobar, se trata como una cuenta normal.
+  useEffect(() => {
+    isAdmin(uid).then(setAdmin, () => setAdmin(false))
+  }, [uid])
 
   // Guarda la partida en la cuenta y en el navegador. Devuelve si ha llegado a la cuenta.
   const saveNow = useCallback(async () => {
@@ -158,6 +165,10 @@ export default function Game({ user, settings, onSettings }) {
     workerRef.current.postMessage({ type: 'action', action })
   }
 
+  function handleCheat(cheat) {
+    workerRef.current.postMessage({ type: 'cheat', cheat })
+  }
+
   function changeSpeed(value) {
     setSpeed(value)
     workerRef.current.postMessage({ type: 'speed', speed: value })
@@ -174,6 +185,7 @@ export default function Game({ user, settings, onSettings }) {
       {screen === 'menu' && (
         <MainMenu
           email={user.email}
+          admin={admin}
           save={save}
           oldSave={oldSave}
           loadState={loadState}
@@ -213,6 +225,7 @@ export default function Game({ user, settings, onSettings }) {
           onSave={handleSave}
           onMenu={goToMenu}
           onAction={handleAction}
+          onCheat={admin ? handleCheat : null}
           speed={speed}
           onSpeed={changeSpeed}
           settings={settings}
