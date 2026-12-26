@@ -4,6 +4,7 @@ import SettlementView from './SettlementView.jsx'
 import CreaturePreview from './CreaturePreview.jsx'
 import WindowLayout from './WindowLayout.jsx'
 import CheatPanel from './CheatPanel.jsx'
+import { usePhone } from './usePhone.js'
 import { STAGES } from '../sim/simulation.js'
 import { actionsFor, pendingView, speciesBond } from '../sim/god.js'
 
@@ -76,22 +77,28 @@ function BondMeters({ values, onChange }) {
   )
 }
 
-// Bocadillo que sale donde has pulsado, dentro de la ventana (640 x 480).
+// Bocadillo que sale donde has pulsado, dentro de la ventana.
 // Después de dibujarse mide su alto y se coloca encima del punto si cabe, si no debajo,
-// sin salirse nunca de la ventana.
+// sin salirse nunca de la ventana. En el móvil, el que tiene botones no cabe ahí y se abre como ficha (index.css).
 function Bubble({ x, y, children, onClose, wide = false, fading = false }) {
   const ref = useRef(null)
   const width = wide ? 260 : 200
-  const left = Math.min(640 - width - 8, Math.max(8, x - width / 2))
+  const sheet = usePhone() && Boolean(onClose)
   useLayoutEffect(() => {
     const el = ref.current
+    if (sheet) {
+      el.style.left = el.style.top = ''
+      return
+    }
+    const { clientWidth, clientHeight } = el.offsetParent
     const h = el.offsetHeight
+    el.style.left = `${Math.min(clientWidth - width - 8, Math.max(8, x - width / 2))}px`
     const above = y - 18 - h
-    const top = above >= 8 ? above : Math.min(480 - h - 8, y + 18)
+    const top = above >= 8 ? above : Math.min(clientHeight - h - 8, y + 18)
     el.style.top = `${Math.max(8, top)}px`
   })
   return (
-    <div ref={ref} className={`map-bubble ${onClose ? '' : 'passive'} ${fading ? 'fading' : ''}`} style={{ left, width }} role={onClose ? 'dialog' : 'status'}>
+    <div ref={ref} className={`map-bubble ${onClose ? '' : 'passive'} ${sheet ? 'sheet' : ''} ${fading ? 'fading' : ''}`} style={sheet ? undefined : { width }} role={onClose ? 'dialog' : 'status'}>
       {children}
       {onClose && (
         <button className="bubble-close" aria-label="Cerrar" onClick={onClose}>
@@ -102,7 +109,7 @@ function Bubble({ x, y, children, onClose, wide = false, fading = false }) {
   )
 }
 
-export default function GameScreen({ world, simState, status, onSave, onMenu, onAction, onCheat, welcome, onCloseWelcome, speed, onSpeed, settings, onSettings }) {
+export default function GameScreen({ world, simState, status, onSave, onMenu, onAction, onCheat, saveFailed, welcome, onCloseWelcome, speed, onSpeed, settings, onSettings }) {
   const [selectedId, setSelectedId] = useState(null)
   // Cuando pides a un asentamiento que se mude, eliges el destino en el planeta.
   const [movingId, setMovingId] = useState(null)
@@ -111,6 +118,9 @@ export default function GameScreen({ world, simState, status, onSave, onMenu, on
   const [hovered, setHovered] = useState(null)
   const [showOptions, setShowOptions] = useState(false)
   const [showCheats, setShowCheats] = useState(false)
+  // En el móvil los márgenes se abren por partes encima de la ventana: 'place', 'chronicle', 'menu' o 'cheats'. null: cerrado.
+  const phone = usePhone()
+  const [tab, setTab] = useState(null)
   const settlements = simState?.settlements ?? []
   const selected = settlements.find((s) => s.id === selectedId)
   const moving = settlements.find((s) => s.id === movingId)
@@ -131,22 +141,30 @@ export default function GameScreen({ world, simState, status, onSave, onMenu, on
       setMovingId(null)
       setSelectedId(askingFrom)
       setTapped(null)
+      setTab(null)
     }
   }
 
   // "at" distingue cada pulsación, para que al pulsar otra vez el nombre vuelva a empezar.
   function tap(thing) {
     setTapped(thing ? { ...thing, at: performance.now() } : null)
+    if (thing?.kind === 'villager') setTab(null)
   }
 
   function openSettlement(id) {
     setTapped(null)
     setHovered(null)
     setSelectedId(id)
+    setTab(null)
   }
 
   function act(action) {
     onAction({ ...action, settlementId: selected.id })
+  }
+
+  function startMoving() {
+    setMovingId(selected.id)
+    setTab(null)
   }
 
   function pickDestination(x, y) {
@@ -217,7 +235,7 @@ export default function GameScreen({ world, simState, status, onSave, onMenu, on
                   aria-describedby={c.reason ? `why-${c.id}` : undefined}
                   onClick={() => {
                     close()
-                    if (c.id === 'move') setMovingId(selected.id)
+                    if (c.id === 'move') startMoving()
                     else act({ type: 'command', command: c.id })
                   }}
                 >
@@ -362,81 +380,171 @@ export default function GameScreen({ world, simState, status, onSave, onMenu, on
     return () => clearTimeout(timer)
   }, [tapped])
 
+  const place = moving ? movePanel() : viewing ? settlementPanel() : planetPanel()
+
+  const saveAndMenu = (
+    <div className="button-row">
+      <button onClick={onSave} disabled={!simState}>
+        Guardar
+      </button>
+      <button onClick={onMenu}>Menú</button>
+    </div>
+  )
+
+  const optionChecks = (
+    <div className="options-panel">
+      <label>
+        <input type="checkbox" checked={settings.largeText} onChange={(e) => onSettings({ ...settings, largeText: e.target.checked })} />
+        Letra más grande
+      </label>
+      <label>
+        <input type="checkbox" checked={settings.reducedMotion} onChange={(e) => onSettings({ ...settings, reducedMotion: e.target.checked })} />
+        Sin destellos ni animaciones
+      </label>
+    </div>
+  )
+
+  const statusLine = status && (
+    <p className="status" role="status">
+      {status}
+    </p>
+  )
+
+  const chronicle = (
+    <>
+      {pending?.ignored && (
+        <div className="pending-card">
+          <p className="hint">{pending.settlementName}</p>
+          <p>{pending.text}</p>
+          {pending.kind === 'request' && <p className="hint">Siguen esperando tu respuesta.</p>}
+          <div className="pending-options">
+            {pending.options.map((label, index) => (
+              <button key={label} className="compact" onClick={() => onAction({ type: 'answer', option: index })}>
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      <h3>Crónica</h3>
+      <ul className="event-log">
+        {(simState?.events ?? []).map((event, index) => (
+          <li key={`${event.day}-${index}`}>
+            <span className="event-day">Día {event.day}</span> {event.text}
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+
+  const timeRow = (
+    <div className="time-row">
+      <span>Día {simState?.day ?? '...'}</span>
+      <div className="speed-buttons" role="group" aria-label="Velocidad del tiempo">
+        {SPEEDS.map((s) => (
+          <button
+            key={s.value}
+            className={`compact ${speed === s.value ? 'selected' : ''}`}
+            aria-label={s.label}
+            aria-pressed={speed === s.value}
+            title={s.label}
+            onClick={() => onSpeed(s.value)}
+          >
+            {s.short}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+
+  const cheatPanel = showCheats && onCheat && simState && (
+    <CheatPanel simState={simState} viewingId={viewing} onCheat={onCheat} barsPlace={phone ? `en la pestaña ${viewing ? 'Aldea' : 'Planeta'}` : undefined} />
+  )
+
+  // Móvil: los dos márgenes repartidos en botones; cada uno abre su parte y, pulsado otra vez, la cierra.
+  // El de trucos solo sale si están activados.
+  const tabs = [
+    { id: 'place', label: viewing ? 'Aldea' : 'Planeta', content: place },
+    { id: 'chronicle', label: 'Crónica', content: chronicle, notice: pending?.ignored },
+    {
+      id: 'menu',
+      label: 'Opciones',
+      notice: saveFailed,
+      content: (
+        <>
+          {saveAndMenu}
+          {statusLine}
+          {optionChecks}
+          {onCheat && (
+            <button
+              aria-expanded={showCheats}
+              onClick={() => {
+                setShowCheats(!showCheats)
+                if (!showCheats) setTab('cheats')
+              }}
+            >
+              {showCheats ? 'Cerrar los trucos' : 'Trucos'}
+            </button>
+          )}
+        </>
+      ),
+    },
+    ...(cheatPanel ? [{ id: 'cheats', label: 'Trucos', content: cheatPanel }] : []),
+  ]
+  const openTab = tabs.find((t) => t.id === tab)
+
   return (
     <>
       <WindowLayout
         className="game-layout"
-        left={moving ? movePanel() : viewing ? settlementPanel() : planetPanel()}
-        right={
-          <>
-            <div className="button-row">
-              <button onClick={onSave} disabled={!simState}>
-                Guardar
-              </button>
-              <button onClick={onMenu}>Menú</button>
-            </div>
-            <button className="compact" aria-expanded={showOptions} onClick={() => setShowOptions(!showOptions)}>
-              Opciones
-            </button>
-            {onCheat && (
-              <button className="compact" aria-expanded={showCheats} onClick={() => setShowCheats(!showCheats)}>
-                Trucos
-              </button>
-            )}
-            {showOptions && (
-              <div className="options-panel">
-                <label>
-                  <input type="checkbox" checked={settings.largeText} onChange={(e) => onSettings({ ...settings, largeText: e.target.checked })} />
-                  Letra más grande
-                </label>
-                <label>
-                  <input type="checkbox" checked={settings.reducedMotion} onChange={(e) => onSettings({ ...settings, reducedMotion: e.target.checked })} />
-                  Sin destellos ni animaciones
-                </label>
-              </div>
-            )}
-            {status && <p className="status">{status}</p>}
-            {pending?.ignored && (
-              <div className="pending-card">
-                <p className="hint">{pending.settlementName}</p>
-                <p>{pending.text}</p>
-                {pending.kind === 'request' && <p className="hint">Siguen esperando tu respuesta.</p>}
-                <div className="pending-options">
-                  {pending.options.map((label, index) => (
-                    <button key={label} className="compact" onClick={() => onAction({ type: 'answer', option: index })}>
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-            <h3>Crónica</h3>
-            <ul className="event-log">
-              {(simState?.events ?? []).map((event, index) => (
-                <li key={`${event.day}-${index}`}>
-                  <span className="event-day">Día {event.day}</span> {event.text}
-                </li>
+        tabs={
+          phone && (
+            <div className="phone-tabs" role="group" aria-label="Paneles">
+              {tabs.map((t) => (
+                <button key={t.id} aria-expanded={t === openTab} className={t === openTab ? 'selected' : ''} onClick={() => setTab(t === openTab ? null : t.id)}>
+                  {t.label}
+                  {t.notice && (
+                    <span className="tab-notice">
+                      <span className="visually-hidden"> (hay un aviso)</span>
+                    </span>
+                  )}
+                </button>
               ))}
-            </ul>
-            <div className="time-row">
-              <span>Día {simState?.day ?? '...'}</span>
-              <div className="speed-buttons" role="group" aria-label="Velocidad del tiempo">
-                {SPEEDS.map((s) => (
-                  <button
-                    key={s.value}
-                    className={`compact ${speed === s.value ? 'selected' : ''}`}
-                    aria-label={s.label}
-                    aria-pressed={speed === s.value}
-                    title={s.label}
-                    onClick={() => onSpeed(s.value)}
-                  >
-                    {s.short}
-                  </button>
-                ))}
-              </div>
             </div>
-          </>
+          )
         }
+        left={
+          phone
+            ? openTab && (
+                <>
+                  <button className="panel-close" aria-label="Cerrar" onClick={() => setTab(null)}>
+                    ×
+                  </button>
+                  {openTab.content}
+                </>
+              )
+            : place
+        }
+        right={
+          !phone && (
+            <>
+              {saveAndMenu}
+              <button className="compact" aria-expanded={showOptions} onClick={() => setShowOptions(!showOptions)}>
+                Opciones
+              </button>
+              {onCheat && (
+                <button className="compact" aria-expanded={showCheats} onClick={() => setShowCheats(!showCheats)}>
+                  Trucos
+                </button>
+              )}
+              {showOptions && optionChecks}
+              {statusLine}
+              {chronicle}
+              {timeRow}
+            </>
+          )
+        }
+        next={phone && timeRow}
       >
         {viewing ? (
           <SettlementView
@@ -478,12 +586,17 @@ export default function GameScreen({ world, simState, status, onSave, onMenu, on
             </p>
           </Bubble>
         )}
-        {moving && <div className="window-banner">Elige adónde quieres que se mude {moving.name}</div>}
+        {moving && (
+          <div className="window-banner">
+            Elige adónde quieres que se mude {moving.name}
+            {phone && <button onClick={() => setMovingId(null)}>Cancelar</button>}
+          </div>
+        )}
         {asking && !welcome && (
           <div className="speech-overlay">
             <div className="speech-scene">
               <div className="speech-speaker">
-                <CreaturePreview creature={world.species} size={130} />
+                <CreaturePreview creature={world.species} size={phone ? 90 : 130} />
                 <span className="speech-name">Desde {asking.settlementName}</span>
               </div>
               <div className="speech-bubble" role="dialog" aria-label={`Mensaje desde ${asking.settlementName}`}>
@@ -526,7 +639,7 @@ export default function GameScreen({ world, simState, status, onSave, onMenu, on
           </div>
         )}
       </WindowLayout>
-      {showCheats && onCheat && simState && <CheatPanel simState={simState} viewingId={viewing} onCheat={onCheat} />}
+      {!phone && cheatPanel}
     </>
   )
 }

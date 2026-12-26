@@ -9,8 +9,10 @@ import {
 } from '../data/creatureParts.js'
 import CreaturePreview from './CreaturePreview.jsx'
 import WindowLayout from './WindowLayout.jsx'
+import { usePhone } from './usePhone.js'
 
 export default function CreatureEditor({ creature, onChange, onBack, onNext }) {
+  const phone = usePhone()
   const usedPoints = Object.values(creature.traits).reduce((sum, value) => sum + value, 0)
   const freePoints = TRAIT_BUDGET - usedPoints
   const canFinish = creature.name.trim().length > 0
@@ -74,11 +76,9 @@ export default function CreatureEditor({ creature, onChange, onBack, onNext }) {
               ))}
             </div>
           </div>
-
-          <div className="margin-spacer" />
-          <button onClick={onBack}>Atrás</button>
         </>
       }
+      back={<button onClick={onBack}>Atrás</button>}
       right={
         <>
           <label className="field">
@@ -102,26 +102,26 @@ export default function CreatureEditor({ creature, onChange, onBack, onNext }) {
             {TRAITS.map((trait) => (
               <div key={trait.key} className="trait" title={trait.hint}>
                 <span className="trait-name">{trait.label}</span>
-                <button className="small" onClick={() => changeTrait(trait.key, -1)}>
+                <button className="small" aria-label={`Bajar ${trait.label}`} onClick={() => changeTrait(trait.key, -1)}>
                   −
                 </button>
                 <span className="trait-value">{creature.traits[trait.key]}</span>
-                <button className="small" onClick={() => changeTrait(trait.key, +1)}>
+                <button className="small" aria-label={`Subir ${trait.label}`} onClick={() => changeTrait(trait.key, +1)}>
                   +
                 </button>
               </div>
             ))}
             <span className="hint">Para subir un rasgo tienes que bajar otro.</span>
           </div>
-
-          <div className="margin-spacer" />
-          <button className="primary" onClick={onNext} disabled={!canFinish}>
-            Crear el mundo
-          </button>
         </>
       }
+      next={
+        <button className="primary" onClick={onNext} disabled={!canFinish}>
+          Crear el mundo
+        </button>
+      }
     >
-      <CreaturePreview creature={creature} size={220} />
+      <CreaturePreview creature={creature} size={phone ? 150 : 220} />
     </WindowLayout>
   )
 }

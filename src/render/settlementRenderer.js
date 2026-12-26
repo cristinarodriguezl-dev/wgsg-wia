@@ -11,11 +11,8 @@ import { createPixelPass } from './village/pixelPass.js'
 import { createSpriteFactory } from './village/creatureSprites.js'
 import { createInhabitants, MAX_VISIBLE } from './village/inhabitants.js'
 
-const VIEW_W = 640
-const VIEW_H = 480
 const PIXEL = 2 // cada píxel del dibujo ocupa 2 x 2 de la pantalla
-const W = VIEW_W / PIXEL
-const H = VIEW_H / PIXEL
+const MAX_ROWS = 240 // píxeles del lado corto, como mucho: en una ventana grande cada píxel ocupa más, para no cargar el dispositivo
 const FRAME_MS = 31 // unas 30 imágenes por segundo: para este aspecto sobra y el portátil descansa
 
 const HOUSE_SIZE = 0.78 // escala para que cada edificio quepa en sus casillas
@@ -42,6 +39,15 @@ const moodOf = (effects = {}) => ['flood', 'rain', 'drought', 'sun'].find((name)
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
 
+// Medidas para una ventana de width x height píxeles de pantalla (en el ordenador, 640 x 480).
+// w y h: píxeles del dibujo · pixel: cuánto ocupa cada uno · width y height: lo que ocupa el dibujo entero.
+function measure(width, height) {
+  const pixel = Math.max(PIXEL, Math.min(width, height) / MAX_ROWS)
+  const w = Math.max(1, Math.ceil(width / pixel))
+  const h = Math.max(1, Math.ceil(height / pixel))
+  return { w, h, pixel, width: w * pixel, height: h * pixel }
+}
+
 // onTap recibe qué has pulsado (una casa, un habitante, el suelo...) y dónde, para enseñar su bocadillo.
 export function createSettlementRenderer(parentElement, { settlement, species, planet, nearbyAnimals, onTap, reducedMotion = false, autoRotate = false }) {
   let calm = reducedMotion
@@ -49,20 +55,33 @@ export function createSettlementRenderer(parentElement, { settlement, species, p
   let current = settlement
   const seed = settlement.id * 7919 + (planet.seed ?? 1)
 
+  let size = measure(parentElement.clientWidth, parentElement.clientHeight)
   const canvas = document.createElement('canvas')
   canvas.className = 'village-canvas pixelated'
   canvas.tabIndex = 0
   canvas.setAttribute('role', 'application')
   canvas.setAttribute('aria-label', 'Vista del asentamiento. Flechas para moverte, Q y E para girar, más y menos para acercar o alejar.')
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false })
-  renderer.setSize(W, H, false)
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.BasicShadowMap
   renderer.shadowMap.autoUpdate = false // las sombras solo se calculan cuando cambia algo que no se mueve
 
   const scene = new THREE.Scene()
-  const camera = new THREE.PerspectiveCamera(36, W / H, 0.5, 300)
-  const pass = createPixelPass(W, H, camera)
+  const camera = new THREE.PerspectiveCamera(36, size.w / size.h, 0.5, 300)
+  const pass = createPixelPass(size.w, size.h, camera)
+  const rows = { value: size.h } // alto del dibujo, para los resplandores
+  const spriteScreen = new THREE.Vector2(size.w, size.h)
+  function applySize() {
+    renderer.setSize(size.w, size.h, false)
+    canvas.style.width = `${size.width}px`
+    canvas.style.height = `${size.height}px`
+    camera.aspect = size.w / size.h
+    camera.updateProjectionMatrix()
+    pass.resize(size.w, size.h)
+    rows.value = size.h
+    spriteScreen.set(size.w, size.h)
+  }
+  applySize()
   const time = { value: 0 }
   const day = { value: 0 }
   const garbage = [] // geometrías y materiales que hay que liberar al salir
@@ -183,15 +202,15 @@ export function createSettlementRenderer(parentElement, { settlement, species, p
     new THREE.BufferGeometry(),
     keep(
       new THREE.ShaderMaterial({
-        uniforms: { time, strength: glowStrength },
+        uniforms: { time, strength: glowStrength, rows },
         transparent: true,
         depthWrite: false,
         blending: THREE.CustomBlending,
         blendEquation: THREE.MaxEquation,
         blendSrc: THREE.OneFactor,
         blendDst: THREE.OneFactor,
-        vertexShader: `attribute vec3 data; varying vec3 v; void main(){ v=data; vec4 m=modelViewMatrix*vec4(position,1.); m.z+=.2;
-          gl_Position=projectionMatrix*m; gl_PointSize=min(300.,data.x*projectionMatrix[1][1]*${H.toFixed(1)}/-m.z); }`,
+        vertexShader: `attribute vec3 data; varying vec3 v; uniform float rows; void main(){ v=data; vec4 m=modelViewMatrix*vec4(position,1.); m.z+=.2;
+          gl_Position=projectionMatrix*m; gl_PointSize=min(300.,data.x*projectionMatrix[1][1]*rows/-m.z); }`,
         fragmentShader: `varying vec3 v; uniform float time, strength; void main(){ float r=length(gl_PointCoord-.5)*2., k=max(0.,1.-r); k*=k;
           gl_FragColor=vec4(vec3(1.,.52,.16)*k*v.y*strength*(1.+.1*sin(time*7.+v.z)),1.); }`,
       }),
@@ -377,7 +396,7 @@ export function createSettlementRenderer(parentElement, { settlement, species, p
   }
   buildVillage()
   const inhabitants = createInhabitants({ layout: () => layout, settlement: () => current, isWalkable })
-  const sprites = createSpriteFactory(new THREE.Vector2(W, H))
+  const sprites = createSpriteFactory(spriteScreen)
   const shadowGeometry = keep(new THREE.CircleGeometry(0.17, 8).rotateX(-Math.PI / 2))
   const shadowMaterial = keep(new THREE.MeshBasicMaterial({ color: '#0b1020', transparent: true, opacity: 0.45, depthWrite: false }))
   const actors = new Map() // de cada habitante o animal, su dibujo
@@ -403,7 +422,7 @@ export function createSettlementRenderer(parentElement, { settlement, species, p
   const point = new THREE.Vector3()
   function drawActors() {
     right.setFromMatrixColumn(camera.matrixWorld, 0)
-    const zoom = (camera.projectionMatrix.elements[5] * H) / 2
+    const zoom = (camera.projectionMatrix.elements[5] * size.h) / 2
     for (const [walker, { sprite, shadow, height, facesRight, flying }] of actors) {
       const { mesh } = sprite
       mesh.visible = shadow.visible = walker.visible
@@ -441,7 +460,7 @@ export function createSettlementRenderer(parentElement, { settlement, species, p
   }
   // Mueve la vista por el suelo; dx y dy van en píxeles de la ventana.
   function pan(dx, dy) {
-    const k = (view.distance * 2 * Math.tan((camera.fov * Math.PI) / 360)) / VIEW_H
+    const k = (view.distance * 2 * Math.tan((camera.fov * Math.PI) / 360)) / size.height
     right.setFromMatrixColumn(camera.matrixWorld, 0)
     const up = (dy * k) / Math.max(0.35, Math.sin(view.rise))
     look.x -= right.x * dx * k - right.z * up
@@ -457,14 +476,15 @@ export function createSettlementRenderer(parentElement, { settlement, species, p
   let press = null
   const toView = (e) => {
     const rect = canvas.getBoundingClientRect()
-    return { x: ((e.clientX - rect.left) * VIEW_W) / rect.width, y: ((e.clientY - rect.top) * VIEW_H) / rect.height }
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top }
   }
   const listeners = {
     pointerdown(e) {
       canvas.setPointerCapture(e.pointerId)
       const p = toView(e)
       pointers.set(e.pointerId, p)
-      press = pointers.size === 1 ? { ...p, moved: false, turn: e.button === 2 || e.shiftKey } : null
+      // Un dedo tiembla más que un ratón: se le deja más margen antes de contarlo como arrastrar.
+      press = pointers.size === 1 ? { ...p, moved: false, turn: e.button === 2 || e.shiftKey, slack: e.pointerType === 'mouse' ? 5 : 10 } : null
       pinch = null
     },
     pointermove(e) {
@@ -472,7 +492,7 @@ export function createSettlementRenderer(parentElement, { settlement, species, p
       if (!last) return
       const p = toView(e)
       if (press) {
-        if (Math.hypot(p.x - press.x, p.y - press.y) > 5) press.moved = true
+        if (Math.hypot(p.x - press.x, p.y - press.y) > press.slack) press.moved = true
         if (!press.moved) return
         if (press.turn) {
           view.turn -= (p.x - last.x) * 0.006
@@ -494,7 +514,7 @@ export function createSettlementRenderer(parentElement, { settlement, species, p
       const tapped = press && !press.moved && !press.turn
       pointers.delete(e.pointerId)
       press = pinch = null
-      if (tapped) handleTap(toView(e))
+      if (tapped) handleTap(toView(e), e.pointerType === 'mouse' ? 4 : 12)
     },
     pointercancel(e) {
       pointers.delete(e.pointerId)
@@ -526,9 +546,10 @@ export function createSettlementRenderer(parentElement, { settlement, species, p
   // Se mira primero quien camina, luego los edificios y al final el suelo.
   const ray = new THREE.Raycaster()
   const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
-  function handleTap({ x, y }) {
+  // margin: píxeles de más alrededor de cada criatura, porque son pequeñas (con el dedo se acierta menos).
+  function handleTap({ x, y }, margin) {
     if (!onTap) return
-    ray.setFromCamera(new THREE.Vector2((x / VIEW_W) * 2 - 1, 1 - (y / VIEW_H) * 2), camera)
+    ray.setFromCamera(new THREE.Vector2((x / size.width) * 2 - 1, 1 - (y / size.height) * 2), camera)
     let building = null
     let distance = Infinity
     for (const item of tappable) {
@@ -540,10 +561,9 @@ export function createSettlementRenderer(parentElement, { settlement, species, p
     for (const [walker, { sprite }] of actors) {
       if (!walker.visible || walker.depth > distance + 0.5) continue
       point.copy(sprite.mesh.position).project(camera)
-      const left = (point.x * 0.5 + 0.5) * VIEW_W
-      const foot = (0.5 - point.y * 0.5) * VIEW_H
-      // Un margen de 4 píxeles, porque son pequeños.
-      const inside = Math.abs(x - left) < (sprite.size.x * PIXEL) / 2 + 4 && y < foot + 4 && y > foot - sprite.size.y * PIXEL - 4
+      const left = (point.x * 0.5 + 0.5) * size.width
+      const foot = (0.5 - point.y * 0.5) * size.height
+      const inside = Math.abs(x - left) < (sprite.size.x * size.pixel) / 2 + margin && y < foot + margin && y > foot - sprite.size.y * size.pixel - margin
       if (inside && (!chosen || walker.depth < chosen.depth)) chosen = walker
     }
     if (chosen) return onTap({ ...chosen.info, x, y })
@@ -611,6 +631,12 @@ export function createSettlementRenderer(parentElement, { settlement, species, p
     update,
     zoomBy,
     rotateBy,
+    // La ventana ha cambiado de tamaño (al girar el móvil, por ejemplo).
+    resize(width, height) {
+      if (!width || !height) return
+      size = measure(width, height)
+      applySize()
+    },
     // Giro automático de la cámara: al quitarlo se queda donde está.
     setAutoRotate(value) {
       turning = value
