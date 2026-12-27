@@ -3,6 +3,7 @@
 import { createInitialState, step, stepAway, upgradeState, TICKS_PER_SECOND } from './simulation.js'
 import { applyAction, welcomeMessage } from './god.js'
 import { applyCheat } from './cheats.js'
+import { rememberTalk } from './shaman.js'
 
 // Mientras no juegas el mundo sigue, pero mucho más lento: un día del juego cada 4 horas reales
 // (jugando es un día cada 20 segundos). Se calcula de golpe al volver, así que no hace falta un servidor encendido.
@@ -75,6 +76,10 @@ self.onmessage = (event) => {
       if (!state) break
       applyAction(state, message.action)
       self.postMessage({ type: 'state', state })
+      break
+    case 'talked':
+      // Ha terminado una conversación con el chamán.
+      if (state) rememberTalk(state, message.shamanId, message.words)
       break
     case 'cheat': {
       if (!state) break

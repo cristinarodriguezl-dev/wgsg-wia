@@ -1,0 +1,16 @@
+{
+  "name": "praykin-shaman",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "jose": "^6.3.1"
+  },
+  "devDependencies": {
+    "wrangler": "^4.177.0"
+  }
+}

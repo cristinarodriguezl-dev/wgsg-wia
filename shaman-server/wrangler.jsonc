@@ -1,0 +1,11 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "praykin-shaman",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-26",
+  // La IA de Cloudflare: no usa clave, así que no hay ninguna que guardar.
+  "ai": { "binding": "AI" },
+  "d1_databases": [{ "binding": "DB", "database_name": "praykin-shaman" }],
+  "vars": { "FIREBASE_PROJECT": "praykin-simulador" },
+  "observability": { "enabled": true, "traces": { "enabled": true } }
+}

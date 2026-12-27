@@ -165,6 +165,11 @@ export default function Game({ user, settings, onSettings }) {
     workerRef.current.postMessage({ type: 'action', action })
   }
 
+  // Al despedirse del chamán: lo que va a recordar de la conversación.
+  function handleTalked(shamanId, words) {
+    workerRef.current.postMessage({ type: 'talked', shamanId, words })
+  }
+
   function handleCheat(cheat) {
     workerRef.current.postMessage({ type: 'cheat', cheat })
   }
@@ -226,6 +231,7 @@ export default function Game({ user, settings, onSettings }) {
           onSave={handleSave}
           onMenu={goToMenu}
           onAction={handleAction}
+          onTalked={handleTalked}
           onCheat={admin ? handleCheat : null}
           speed={speed}
           onSpeed={changeSpeed}
